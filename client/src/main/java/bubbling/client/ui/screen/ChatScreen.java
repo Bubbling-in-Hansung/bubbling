@@ -1,5 +1,7 @@
 package bubbling.client.ui.screen;
 
+import bubbling.client.audio.BgmPlayer;
+import bubbling.client.audio.RoomBgmController;
 import bubbling.client.ui.dialog.ActionDialog;
 import bubbling.client.ui.dialog.NotificationCards;
 import bubbling.client.ui.dialog.RoomEditor;
@@ -20,6 +22,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 import static bubbling.client.ui.style.Styles.*;
 
 public final class ChatScreen extends JPanel {
@@ -46,6 +49,8 @@ public final class ChatScreen extends JPanel {
     private boolean typingActive;
     private UiSession.Room typingRoom;
     private RoomScene scene;
+    private final PrivacyNotice privacyNotice = new PrivacyNotice();
+    private final BgmOverlayPanel bgmOverlay;
     private RoomView room;
     private UiSession.Room current, historyRoom, speechRoom;
     private int historyCount;
@@ -59,8 +64,14 @@ public final class ChatScreen extends JPanel {
     private final java.util.Map<UiSession.Message, MessageBubble> speechBubbles = new java.util.IdentityHashMap<>();
     private final java.util.Map<String, TypingBubble> typingBubbles = new java.util.HashMap<>();
     private static final DateTimeFormatter MESSAGE_TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault());
+
     public ChatScreen(UiData data, Runnable back) {
+        this(data, new RoomBgmController(data.session(), BgmPlayer.noOp()), back);
+    }
+
+    public ChatScreen(UiData data, RoomBgmController bgm, Runnable back) {
         super(new BorderLayout());
+        Objects.requireNonNull(bgm);
         session = data.session();
         JPanel header = panel(new BorderLayout(16, 0));
         header.setOpaque(true);
@@ -128,8 +139,9 @@ public final class ChatScreen extends JPanel {
         scene.setCharacter(session::character);
         scene.setLayout(null);
         speech.setLayout(null);
+        bgmOverlay = new BgmOverlayPanel(bgm, this::layoutOverlay);
+        scene.add(bgmOverlay);
         scene.add(speech);
-        PrivacyNotice privacyNotice = new PrivacyNotice();
         scene.add(privacyNotice);
         scene.addMouseListener(new MouseAdapter() {
             @Override
@@ -146,8 +158,7 @@ public final class ChatScreen extends JPanel {
         scene.addComponentListener(new java.awt.event.ComponentAdapter() {
             public void componentResized(java.awt.event.ComponentEvent e) {
                 layoutSpeech(scene.getWidth(), scene.getHeight());
-                Dimension noticeSize = privacyNotice.getPreferredSize();
-                privacyNotice.setBounds((scene.getWidth() - noticeSize.width) / 2, 14, noticeSize.width, noticeSize.height);
+                layoutOverlay();
             }
         });
         world.add(scene);
@@ -441,10 +452,40 @@ public final class ChatScreen extends JPanel {
         end.setEnabled(enabled && owner);
         edit.setVisible(owner);
         edit.setEnabled(canEditBubble());
+        bgmOverlay.bindRoom(current);
+        layoutOverlay();
         refreshReaction();
         updateActivityIndicator();
         renderHistory();
         renderSpeech();
+    }
+
+    private void layoutOverlay() {
+        if (scene == null || bgmOverlay == null) return;
+        int width = scene.getWidth();
+        int height = scene.getHeight();
+        if (width <= 0 || height <= 0) return;
+
+        Dimension bgmSize = bgmOverlay.getPreferredSize();
+        int bgmW = Math.min(BgmOverlayPanel.OVERLAY_WIDTH, Math.max(200, width - 32));
+        bgmOverlay.setBounds(16, 14, bgmW, bgmSize.height);
+
+        Dimension noticeSize = privacyNotice.getPreferredSize();
+        int centeredX = (width - noticeSize.width) / 2;
+        int minRightOfBgm = 16 + bgmW + 12;
+        int noticeX;
+        int noticeY;
+        if (centeredX >= minRightOfBgm) {
+            noticeX = centeredX;
+            noticeY = 14;
+        } else if (minRightOfBgm + noticeSize.width + 16 <= width) {
+            noticeX = minRightOfBgm;
+            noticeY = 14;
+        } else {
+            noticeX = Math.max(12, centeredX);
+            noticeY = 14 + bgmSize.height + 8;
+        }
+        privacyNotice.setBounds(noticeX, noticeY, noticeSize.width, noticeSize.height);
     }
 
     private void refreshReaction() {

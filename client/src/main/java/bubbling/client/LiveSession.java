@@ -18,6 +18,7 @@ import bubbling.common.dto.chat.ChatLeaveRequest;
 import bubbling.common.dto.chat.ChatMemberCountEvent;
 import bubbling.common.dto.chat.ChatMemberEvent;
 import bubbling.common.dto.chat.ChatMessageDto;
+import bubbling.common.dto.chat.ChatMusicDto;
 import bubbling.common.dto.chat.ChatPositionDto;
 import bubbling.common.dto.chat.ChatRequestDto;
 import bubbling.common.dto.chat.ChatRoomDto;
@@ -61,6 +62,7 @@ public final class LiveSession {
     private final Map<String, String> historyRequests = new HashMap<>();
     private final Map<String, String> leaveRequests = new HashMap<>();
     private final Map<String, GameType> rankingRequests = new HashMap<>();
+    private final Map<String, String> musicRequests = new HashMap<>();
     private final Timer authenticationTimeout;
     private final Timer pingTimer;
     private final Timer pongTimeout;
@@ -123,6 +125,7 @@ public final class LiveSession {
             historyRequests.clear();
             leaveRequests.clear();
             rankingRequests.clear();
+            musicRequests.clear();
             view.resetLiveState();
             finishAuthentication("");
         });
@@ -253,6 +256,13 @@ public final class LiveSession {
             state.applyTyping(event);
             view.refreshLiveState();
         });
+        onAuthenticated(dispatcher, CHAT_MUSIC_CHANGED, ChatMusicDto.class, event -> {
+            UiSession.Room room = state.applyChatMusic(event);
+            if (room != null) {
+                view.chatMusicChanged(room);
+            }
+            view.refreshLiveState();
+        });
     }
 
     private void registerGameHandlers(ClientMessageDispatcher dispatcher) {
@@ -316,6 +326,7 @@ public final class LiveSession {
         historyRequests.clear();
         leaveRequests.clear();
         rankingRequests.clear();
+        musicRequests.clear();
         view.resetLiveState();
         finishAuthentication(detail);
     }
@@ -406,6 +417,9 @@ public final class LiveSession {
         if (type == GAME_RANKING_REQUEST && payload instanceof GameRankingRequest request) {
             rankingRequests.put(id, request.gameType());
         }
+        if (type == CHAT_MUSIC_SET && payload instanceof ChatMusicDto request && request.chatRoomId() != null) {
+            musicRequests.put(id, request.chatRoomId());
+        }
         transmit(type, id, payload);
     }
 
@@ -423,7 +437,11 @@ public final class LiveSession {
         logoutId = null;
         leaveRequests.clear();
         rankingRequests.clear();
+        musicRequests.clear();
         authenticationTimeout.stop();
+        if (view != null) {
+            view.closeResources();
+        }
     }
 
     void sendPing() {
@@ -462,6 +480,10 @@ public final class LiveSession {
         historyRequests.remove(message.requestId());
         leaveRequests.remove(message.requestId());
         rankingRequests.remove(message.requestId());
+        String musicRoomId = musicRequests.remove(message.requestId());
+        if (musicRoomId != null && state != null) {
+            state.clearPendingMusicStart(musicRoomId);
+        }
     }
 
     private void transmit(MessageType type, String id, Object payload) {
