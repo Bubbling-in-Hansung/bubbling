@@ -31,8 +31,7 @@ public final class AuthScreen extends JPanel {
         if (signup) loginId.putClientProperty("JTextField.placeholderText", "아이디 8~32자 · 영문으로 시작");
         field(form, "아이디", loginId);
         JPasswordField password = passwordInput(signup ? "8~64자 · 영문, 숫자, 특수문자 포함" : "비밀번호를 입력해주세요");
-        if (signup) password.setToolTipText("허용 특수문자: !@#$%^&*");
-        field(form, "비밀번호", password);
+        field(form, "비밀번호", signup ? "허용 특수문자: !@#$%^&*" : null, password);
         JPasswordField confirmation = signup ? passwordInput("비밀번호를 한 번 더 입력해주세요") : null;
         JTextField nickname = input("사용할 닉네임을 입력해주세요");
         if (signup) {
@@ -89,10 +88,25 @@ public final class AuthScreen extends JPanel {
     }
 
     private void field(JPanel p, String name, JTextField input) {
+        field(p, name, null, input);
+    }
+
+    private void field(JPanel p, String name, String hint, JTextField input) {
         JLabel l = label(name, 12, INK);
         input.setFont(font(12, false));
         l.setLabelFor(input);
-        append(p, l, 6);
+        if (hint == null || hint.isBlank()) {
+            append(p, l, 6);
+        } else {
+            FlowLayout layout = new FlowLayout(FlowLayout.LEFT, 0, 0);
+            layout.setAlignOnBaseline(true);
+            JPanel labelRow = panel(layout);
+            labelRow.add(l);
+            labelRow.add(Box.createHorizontalStrut(8));
+            labelRow.add(label(hint, 10, MUTED));
+            labelRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, labelRow.getPreferredSize().height));
+            append(p, labelRow, 6);
+        }
         append(p, input, 12);
     }
 
