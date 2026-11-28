@@ -12,6 +12,7 @@ import bubbling.common.dto.chat.ChatEndRequest;
 import bubbling.common.dto.chat.ChatJoinRequest;
 import bubbling.common.dto.chat.ChatLeaveRequest;
 import bubbling.common.dto.chat.ChatMessageRequest;
+import bubbling.common.dto.chat.ChatMusicDto;
 import bubbling.common.dto.chat.ChatPositionDto;
 import bubbling.common.dto.chat.ChatRequestCreateRequest;
 import bubbling.common.dto.chat.ChatRequestDecisionRequest;
@@ -98,6 +99,10 @@ public final class SessionRequests {
 
     public void sendTyping(String roomId, String memberId, boolean typing) {
         send.accept(CHAT_TYPING, new ChatTypingDto(roomId, memberId, typing));
+    }
+
+    public void setChatMusic(String roomId, String musicUrl) {
+        send.accept(CHAT_MUSIC_SET, new ChatMusicDto(Objects.requireNonNull(roomId), musicUrl));
     }
 
     public void saveGameResult(GameType gameType, int score) {

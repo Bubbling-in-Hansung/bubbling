@@ -40,6 +40,9 @@ public final class UiSession {
         public boolean listed;
         public Instant expiresAt;
         public ChatRoomDto conversation;
+        public String musicUrl;
+        public long musicRevision;
+        public boolean musicStartPending;
         private String myMemberId;
         public int historyRevision;
         private final List<Message> messageLog = new ArrayList<>();
@@ -47,6 +50,7 @@ public final class UiSession {
         private final Map<String, ChatMessageDto> received = new LinkedHashMap<>();
         private final Map<String, Deque<Message>> recentSpeechByMember = new HashMap<>();
         private final Set<String> typingMembers = new HashSet<>();
+        private final Deque<String> ownerMusicQueue = new ArrayDeque<>();
         private Instant lastActivityAt;
         Room(String id, RoomView view) {
             this.id = id;
@@ -162,11 +166,20 @@ public final class UiSession {
             rebuildHistory(room);
         }
         room.conversation = chat;
+        if (!Objects.equals(room.musicUrl, chat.musicUrl())) {
+            room.musicUrl = chat.musicUrl();
+            room.musicRevision++;
+        }
+        if (chat.musicUrl() != null && !chat.musicUrl().isBlank()) {
+            room.musicStartPending = false;
+        }
         room.listed = true;
         room.joined = chat.status() == ChatRoomStatus.ACTIVE && chat.myMemberId() != null;
         room.ended = chat.status() == ChatRoomStatus.ENDED;
         if (room.ended) {
             room.typingMembers.clear();
+            room.ownerMusicQueue.clear();
+            room.musicStartPending = false;
         } else if (chat.participants() != null) {
             Set<String> activeIds = new HashSet<>();
             for (ChatParticipantDto participant : chat.participants()) {
@@ -192,6 +205,7 @@ public final class UiSession {
             room.joined = false;
             room.listed = false;
             room.visited = false;
+            room.ownerMusicQueue.clear();
         }
     }
 
@@ -207,6 +221,7 @@ public final class UiSession {
         room.joined = false;
         room.people = 0;
         room.typingMembers.clear();
+        room.ownerMusicQueue.clear();
     }
 
     public void markBubbleRemoved(BubbleRemovedEvent event) {
@@ -227,6 +242,7 @@ public final class UiSession {
             room.listed = false;
             room.visited = false;
             room.ended = room.conversation != null;
+            room.ownerMusicQueue.clear();
             if (room.id.equals(recent)) recent = null;
         }
     }
@@ -320,6 +336,23 @@ public final class UiSession {
             room.typingMembers.add(event.chatMemberId());
         } else {
             room.typingMembers.remove(event.chatMemberId());
+        }
+    }
+
+    public Room applyChatMusic(ChatMusicDto event) {
+        if (event == null || event.chatRoomId() == null) return null;
+        Room room = chatRoom(event.chatRoomId());
+        if (room == null) return null;
+        room.musicUrl = event.musicUrl();
+        room.musicRevision++;
+        room.musicStartPending = false;
+        return room;
+    }
+
+    public void clearPendingMusicStart(String chatRoomId) {
+        Room room = chatRoom(chatRoomId);
+        if (room != null) {
+            room.musicStartPending = false;
         }
     }
 
@@ -503,6 +536,92 @@ public final class UiSession {
             return;
         }
         liveRequests.sendTyping(r.conversation.chatRoomId(), r.conversation.myMemberId(), typing);
+    }
+
+    public static String normalizeMusicUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        try {
+            java.net.URI uri = java.net.URI.create(trimmed);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            String authority = uri.getAuthority();
+            if (!uri.isAbsolute()
+                    || scheme == null
+                    || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
+                    || ((host == null || host.isBlank()) && (authority == null || authority.isBlank()))) {
+                throw new IllegalArgumentException("http:// 또는 https://로 시작하는 올바른 링크를 입력해 주세요.");
+            }
+            return trimmed;
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("http:// 또는 https://로 시작하는 올바른 링크를 입력해 주세요.");
+        }
+    }
+
+    public void setChatMusic(Room room, String rawUrl) {
+        requireOwnerMusicControl(room);
+        String normalized = normalizeMusicUrl(rawUrl);
+        room.musicStartPending = normalized != null;
+        liveRequests.setChatMusic(room.conversation.chatRoomId(), normalized);
+    }
+
+    public void stopChatMusic(Room room) {
+        requireOwnerMusicControl(room);
+        room.ownerMusicQueue.clear();
+        room.musicStartPending = false;
+        liveRequests.setChatMusic(room.conversation.chatRoomId(), null);
+    }
+
+    public void enqueueMusic(Room room, String rawUrl) {
+        requireOwnerMusicControl(room);
+        String normalized = normalizeMusicUrl(rawUrl);
+        if (normalized == null) {
+            throw new IllegalArgumentException("대기열에 추가할 외부 링크를 입력해 주세요.");
+        }
+        if ((room.musicUrl == null || room.musicUrl.isBlank()) && !room.musicStartPending) {
+            room.musicStartPending = true;
+            liveRequests.setChatMusic(room.conversation.chatRoomId(), normalized);
+        } else {
+            room.ownerMusicQueue.addLast(normalized);
+        }
+    }
+
+    public List<String> musicQueue(Room room) {
+        return room == null ? List.of() : List.copyOf(room.ownerMusicQueue);
+    }
+
+    public void removeQueuedMusic(Room room, int index) {
+        if (room == null || !room.view.owner() || index < 0 || index >= room.ownerMusicQueue.size()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(room.ownerMusicQueue);
+        copy.remove(index);
+        room.ownerMusicQueue.clear();
+        room.ownerMusicQueue.addAll(copy);
+    }
+
+    public void clearMusicQueue(Room room) {
+        if (room != null && room.view.owner()) {
+            room.ownerMusicQueue.clear();
+        }
+    }
+
+    public String pollNextQueuedMusic(Room room) {
+        if (room == null || !room.view.owner() || !room.joined || room.ended) {
+            return null;
+        }
+        return room.ownerMusicQueue.pollFirst();
+    }
+
+    private static void requireOwnerMusicControl(Room room) {
+        if (room == null || room.conversation == null || !room.joined || room.ended) {
+            throw new IllegalStateException("지금은 배경음악을 변경할 수 없어요.");
+        }
+        if (!room.view.owner()) {
+            throw new IllegalStateException("방장만 배경음악을 설정할 수 있어요.");
+        }
     }
 
     public boolean isTyping(Room r, String memberId) {
