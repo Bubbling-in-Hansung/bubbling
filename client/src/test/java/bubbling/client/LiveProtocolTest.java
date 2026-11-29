@@ -1,5 +1,7 @@
 package bubbling.client;
 
+import bubbling.client.audio.BgmPlayer;
+import bubbling.client.audio.BgmTitleResolver;
 import bubbling.client.network.ClientMessageDispatcher;
 import bubbling.client.ui.ApplicationView;
 import bubbling.client.ui.dialog.NotificationCards;
@@ -14,6 +16,7 @@ import bubbling.client.ui.game.GameLobbyPanel;
 import bubbling.client.ui.game.GameRankingPanel;
 import bubbling.client.ui.game.GameView;
 import bubbling.client.ui.model.UiData;
+import bubbling.client.ui.screen.BgmOverlayPanel;
 import bubbling.client.ui.screen.ChatScreen;
 import bubbling.common.codec.JsonCodec;
 import bubbling.common.dto.auth.LoginResponse;
@@ -24,6 +27,7 @@ import bubbling.common.dto.bubble.BubbleUpdateRequest;
 import bubbling.common.dto.chat.ChatEndResponse;
 import bubbling.common.dto.chat.ChatMemberEvent;
 import bubbling.common.dto.chat.ChatMessageDto;
+import bubbling.common.dto.chat.ChatMusicDto;
 import bubbling.common.dto.chat.ChatParticipantDto;
 import bubbling.common.dto.chat.ChatPositionDto;
 import bubbling.common.dto.chat.ChatRoomDto;
@@ -51,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JRootPane;
+import javax.swing.JSlider;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
@@ -842,6 +847,309 @@ class LiveProtocolTest {
             NotificationCards.clear(gameRoot.get());
             live.close();
         });
+    }
+
+    @Test
+    void synchronizesChatRoomBgmOwnerQueueAndPlaybackLifecycle() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var fakePlayer = new FakeBgmPlayer();
+        var viewRef = new AtomicReference<ApplicationView>();
+        var rootRef = new AtomicReference<JRootPane>();
+        var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.FOX, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            var root = new JRootPane();
+            var view = new ApplicationView(data, live, fakePlayer);
+            root.setContentPane(view);
+            rootRef.set(root);
+            viewRef.set(view);
+
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+
+            var sharedBubble = bubble("shared");
+            var ownedBubble = bubble("owned");
+            var sharedChat = new ChatRoomDto("chat-shared", sharedBubble, ChatRoomStatus.ACTIVE, "me", false,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.FOX)),
+                    sharedBubble.createdAt(), null, "https://youtu.be/room1");
+            var ownedChat = chat(ownedBubble, true);
+
+            dispatcher.dispatch(new MessageEnvelope(INITIAL_STATE, "initial",
+                    codec.toPayload(new InitialStateDto(List.of(sharedBubble, ownedBubble), 2))));
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "list",
+                    codec.toPayload(List.of(sharedChat, ownedChat))));
+
+            // Entering a non-owner room with an existing link starts auto-play immediately.
+            view.enterRoom(data.session().room("shared").view);
+            assertEquals("chat", view.currentPage());
+            assertEquals(List.of("https://youtu.be/room1"), fakePlayer.playedUrls);
+            assertEquals("https://youtu.be/room1", fakePlayer.activeUrl);
+
+            BgmOverlayPanel overlay = findComponent(view, BgmOverlayPanel.class);
+            assertNotNull(overlay);
+            assertTrue(containsLabel(overlay, "YouTube (room1)"));
+            assertNull(findButton(overlay, "일시정지"));
+            JButton changeBtn = findButton(overlay, "배경음악 변경");
+            JButton stopBtn = findButton(overlay, "배경음악 종료");
+            assertNotNull(changeBtn);
+            assertNotNull(stopBtn);
+            assertFalse(changeBtn.isVisible());
+            assertFalse(stopBtn.isVisible());
+
+            // Mute icon and volume slider update the local audio player cleanly.
+            JButton muteBtn = (JButton) findByAccessibleName(overlay, "배경음악 음소거");
+            assertNotNull(muteBtn);
+            muteBtn.doClick();
+            assertTrue(fakePlayer.muted());
+            assertTrue(containsLabel(overlay, "음소거"));
+            assertNotNull(findByAccessibleName(overlay, "배경음악 음소거 해제"));
+            muteBtn.doClick();
+            assertFalse(fakePlayer.muted());
+
+            JSlider volumeSlider = findComponent(overlay, JSlider.class);
+            assertNotNull(volumeSlider);
+            volumeSlider.setValue(45);
+            assertEquals(45, fakePlayer.volume());
+            assertTrue(containsLabel(overlay, "45%"));
+
+            // Navigating to HOME and returning to the same room keeps playing without restarting.
+            findButton(view, "홈으로").doClick();
+            assertEquals("home", view.currentPage());
+            assertEquals(0, fakePlayer.stopCount);
+            view.enterRoom(data.session().room("shared").view);
+            assertEquals(1, fakePlayer.playedUrls.size());
+
+            // Switching to an owner room without BGM stops previous room BGM and shows owner buttons.
+            view.enterRoom(data.session().room("owned").view);
+            assertEquals(1, fakePlayer.stopCount);
+            assertNull(fakePlayer.activeUrl);
+            assertTrue(containsLabel(overlay, "재생 중인 음악 없음"));
+            assertTrue(changeBtn.isVisible());
+            assertTrue(changeBtn.isEnabled());
+            assertTrue(stopBtn.isVisible());
+            assertFalse(stopBtn.isEnabled());
+
+            // Owner queue: first enqueue sends CHAT_MUSIC_SET immediately; rapid next enqueues wait in queue.
+            var ownedRoom = data.session().room("owned");
+            data.session().enqueueMusic(ownedRoom, " https://youtu.be/first ");
+            var setReq1 = sent.getLast();
+            assertEquals(CHAT_MUSIC_SET, setReq1.type());
+            assertEquals(new ChatMusicDto("chat-owned", "https://youtu.be/first"),
+                    codec.fromPayload(setReq1.payload(), ChatMusicDto.class));
+
+            int countBeforeQueue = sent.size();
+            data.session().enqueueMusic(ownedRoom, "https://youtu.be/second");
+            data.session().enqueueMusic(ownedRoom, "https://youtu.be/third");
+            assertEquals(countBeforeQueue, sent.size());
+
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/first"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
+            BgmOverlayPanel overlay = findComponent(view, BgmOverlayPanel.class);
+            assertEquals("https://youtu.be/first", fakePlayer.activeUrl);
+            assertTrue(containsLabel(overlay, "YouTube (first)"));
+            assertTrue(containsLabel(overlay, "대기 2"));
+            assertTrue(findButton(overlay, "배경음악 종료").isEnabled());
+
+            // Natural track end auto-advances to second queued link.
+            fakePlayer.finishTrack("https://youtu.be/first");
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var setReq2 = sent.getLast();
+            assertEquals(CHAT_MUSIC_SET, setReq2.type());
+            assertEquals(new ChatMusicDto("chat-owned", "https://youtu.be/second"),
+                    codec.fromPayload(setReq2.payload(), ChatMusicDto.class));
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/second"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals("https://youtu.be/second", fakePlayer.activeUrl);
+            fakePlayer.finishTrack("https://youtu.be/second");
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var setReq3 = sent.getLast();
+            assertEquals(new ChatMusicDto("chat-owned", "https://youtu.be/third"),
+                    codec.fromPayload(setReq3.payload(), ChatMusicDto.class));
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/third"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals("https://youtu.be/third", fakePlayer.activeUrl);
+            // Final track ends with empty queue -> owner clears server room BGM (null) instead of looping.
+            fakePlayer.finishTrack("https://youtu.be/third");
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var clearReq = sent.getLast();
+            assertEquals(CHAT_MUSIC_SET, clearReq.type());
+            assertEquals(new ChatMusicDto("chat-owned", null),
+                    codec.fromPayload(clearReq.payload(), ChatMusicDto.class));
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", null))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
+            var ownedRoom = data.session().room("owned");
+            data.session().setChatMusic(ownedRoom, "https://youtu.be/fourth");
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/fourth"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
+            var ownedRoom = data.session().room("owned");
+            data.session().enqueueMusic(ownedRoom, "https://youtu.be/fifth");
+            findButton(findComponent(view, BgmOverlayPanel.class), "배경음악 종료").doClick();
+            assertTrue(data.session().musicQueue(ownedRoom).isEmpty());
+            var stopReq = sent.getLast();
+            assertEquals(new ChatMusicDto("chat-owned", null),
+                    codec.fromPayload(stopReq.payload(), ChatMusicDto.class));
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", null))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
+            assertNull(fakePlayer.activeUrl);
+
+            // Error state triggers NotificationCards banner.
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/broken"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            fakePlayer.emitError("https://youtu.be/broken", "yt-dlp missing");
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertNotNull(findByAccessibleName(rootRef.get().getLayeredPane(), "배경음악 안내"));
+
+            // Room ending while browsing HOME stops active playback.
+            ApplicationView view = viewRef.get();
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/alive"))));
+            findButton(view, "홈으로").doClick();
+            assertEquals("https://youtu.be/alive", fakePlayer.activeUrl);
+            dispatcher.dispatch(new MessageEnvelope(CHAT_ENDED, null,
+                    codec.toPayload(new ChatEndResponse("chat-owned", "owned"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertNull(fakePlayer.activeUrl);
+
+            // Leaving a room while on HOME stops playback, and logout stops playback too.
+            ApplicationView view = viewRef.get();
+            view.enterRoom(data.session().room("shared").view);
+            dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
+                    codec.toPayload(new ChatMusicDto("chat-shared", "https://youtu.be/s2"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
+            assertEquals("https://youtu.be/s2", fakePlayer.activeUrl);
+            findButton(view, "홈으로").doClick();
+            data.session().leave(data.session().room("shared"));
+            dispatcher.dispatch(new MessageEnvelope(CHAT_LEFT, sent.getLast().requestId(), null));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertNull(fakePlayer.activeUrl);
+
+            ApplicationView view = viewRef.get();
+            var rejoinBubble = bubble("rejoin");
+            var rejoinChat = new ChatRoomDto("chat-rejoin", rejoinBubble, ChatRoomStatus.ACTIVE, "me", false,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.FOX)),
+                    rejoinBubble.createdAt(), null, "https://youtu.be/s3");
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "rejoin",
+                    codec.toPayload(List.of(rejoinChat))));
+            view.enterRoom(data.session().room("rejoin").view);
+            assertEquals("https://youtu.be/s3", fakePlayer.activeUrl);
+
+            live.logout();
+            dispatcher.dispatch(new MessageEnvelope(LOGOUT_RESULT, sent.getLast().requestId(), null));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertNull(fakePlayer.activeUrl);
+            NotificationCards.clear(rootRef.get());
+            live.close();
+            assertTrue(fakePlayer.closed);
+        });
+    }
+
+    private static final class FakeBgmPlayer implements BgmPlayer {
+        final List<String> playedUrls = new ArrayList<>();
+        String activeUrl;
+        int stopCount;
+        boolean closed;
+        int volume = 50;
+        boolean muted;
+        Listener listener;
+
+        @Override
+        public void play(String url) {
+            playedUrls.add(url);
+            activeUrl = url;
+            if (listener != null) {
+                listener.onStateChanged(new PlaybackInfo(
+                        url, BgmTitleResolver.fallbackLabel(url), PlaybackState.PLAYING, null));
+            }
+        }
+
+        @Override
+        public void stop() {
+            stopCount++;
+            activeUrl = null;
+            if (listener != null) {
+                listener.onStateChanged(PlaybackInfo.idle());
+            }
+        }
+
+        void finishTrack(String url) {
+            activeUrl = null;
+            if (listener != null) {
+                listener.onStateChanged(PlaybackInfo.idle());
+                listener.onTrackEnded(url);
+            }
+        }
+
+        void emitError(String url, String detail) {
+            if (listener != null) {
+                listener.onStateChanged(new PlaybackInfo(
+                        url, BgmTitleResolver.fallbackLabel(url), PlaybackState.ERROR, detail));
+            }
+        }
+
+        @Override
+        public void setVolume(int percent) {
+            volume = Math.clamp(percent, 0, 100);
+        }
+
+        @Override
+        public int volume() {
+            return volume;
+        }
+
+        @Override
+        public void setMuted(boolean muted) {
+            this.muted = muted;
+        }
+
+        @Override
+        public boolean muted() {
+            return muted;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+            activeUrl = null;
+        }
+
+        @Override
+        public void setListener(Listener listener) {
+            this.listener = listener;
+        }
     }
 
     private static boolean containsLabel(Container root, String text) {

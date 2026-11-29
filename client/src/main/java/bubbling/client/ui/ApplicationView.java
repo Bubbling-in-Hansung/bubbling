@@ -1,6 +1,10 @@
 package bubbling.client.ui;
 
 import bubbling.client.LiveSession;
+import bubbling.client.audio.BgmPlayer;
+import bubbling.client.audio.BgmToolConfig;
+import bubbling.client.audio.ProcessBgmPlayer;
+import bubbling.client.audio.RoomBgmController;
 import bubbling.client.ui.dialog.NotificationCards;
 import bubbling.common.dto.chat.ChatParticipantDto;
 import bubbling.common.dto.chat.ChatPositionDto;
@@ -52,6 +56,7 @@ public final class ApplicationView extends JPanel {
     private int unreadIncomingRequests;
     private final UiData data;
     private final LiveSession live;
+    private final RoomBgmController bgm;
     private final AuthScreen login;
     private final AuthScreen signup;
     private final ProfileScreen profileScreen;
@@ -60,11 +65,17 @@ public final class ApplicationView extends JPanel {
     private JLabel caption;
 
     public ApplicationView(UiData data, LiveSession live) {
+        this(data, live, new ProcessBgmPlayer(BgmToolConfig.defaults()));
+    }
+
+    public ApplicationView(UiData data, LiveSession live, BgmPlayer bgmPlayer) {
         super(new BorderLayout());
         this.data = data;
         this.live = live;
+        this.bgm = new RoomBgmController(data.session(), bgmPlayer);
+        bgm.setNoticeSink(detail -> NotificationCards.info(notificationTarget(), "배경음악 안내", detail));
         home = new HomeScreen(data, this::enterRoom, this::clearIncomingRequestBadge);
-        chat = new ChatScreen(data, () -> showPage(HOME));
+        chat = new ChatScreen(data, bgm, () -> showPage(HOME));
         JPanel shell = panel(new BorderLayout());
         shell.add(createHeader(), BorderLayout.NORTH);
         shell.add(createSidebar(), BorderLayout.WEST);
@@ -499,6 +510,12 @@ public final class ApplicationView extends JPanel {
         }
     }
 
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        attachMainWindowCloseHook();
+    }
+
     private void attachMainWindowCloseHook() {
         Window window = SwingUtilities.getWindowAncestor(this);
         if (window == null || window == observedMainWindow) return;
@@ -506,14 +523,19 @@ public final class ApplicationView extends JPanel {
         window.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                closeGameWindow();
+                closeResources();
             }
 
             @Override
             public void windowClosed(WindowEvent e) {
-                closeGameWindow();
+                closeResources();
             }
         });
+    }
+
+    public void closeResources() {
+        closeGameWindow();
+        bgm.close();
     }
 
     public void gameResultSaved() {
@@ -550,9 +572,15 @@ public final class ApplicationView extends JPanel {
         unreadMessagesByRoom.remove(room.id);
         updateChatBadge();
         showPage(CHAT);
+        bgm.enterRoom(room);
+    }
+
+    public void chatMusicChanged(UiSession.Room room) {
+        bgm.onChatMusicChanged(room);
     }
 
     public void returnFromChat(String bubbleId) {
+        bgm.onRoomClosedOrLeft(bubbleId);
         if (currentPage.equals(CHAT) && chat.isShowingRoom(bubbleId)) showPage(HOME);
     }
 
@@ -572,6 +600,7 @@ public final class ApplicationView extends JPanel {
 
     public void resetLiveState() {
         closeGameWindow();
+        bgm.stopAll();
         seenMemberEvents.clear();
         unopenedRoomNotices.clear();
         unreadNoticesByRoom.clear();
