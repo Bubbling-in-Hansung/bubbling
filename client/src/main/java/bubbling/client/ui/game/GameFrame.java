@@ -17,6 +17,7 @@ import static bubbling.client.ui.style.Styles.color;
 public final class GameFrame extends JFrame {
     public GameFrame(GameView content, Window owner) {
         super("Bubbling - 미니 게임");
+        setIconImages(bubbling.client.ui.style.Styles.appIcons());
         setUndecorated(true);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setSize(880, 640);
