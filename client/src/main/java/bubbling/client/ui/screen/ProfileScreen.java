@@ -330,8 +330,14 @@ public final class ProfileScreen extends JPanel {
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JPanel copy = column();
-        String statusText = bubble.status() == BubbleStatus.ALIVE ? "진행 중" : "만료됨";
-        Color statusColor = bubble.status() == BubbleStatus.ALIVE ? PURPLE : MUTED;
+        UiSession.Room linkedRoom = session.room(bubble.bubbleId());
+        boolean ended = linkedRoom != null && linkedRoom.ended;
+        boolean activeExpired = linkedRoom != null && !linkedRoom.ended
+                && (bubble.status() != BubbleStatus.ALIVE || session.expired(linkedRoom));
+        String statusText = ended ? "종료됨"
+                : activeExpired ? "진행 중 (만료됨)"
+                : bubble.status() == BubbleStatus.ALIVE ? "진행 중" : "만료됨";
+        Color statusColor = ended || (!activeExpired && bubble.status() != BubbleStatus.ALIVE) ? MUTED : PURPLE;
         String categoryText = bubble.category() == null ? "" : " · " + bubble.category().getLabel();
         String modeText = bubble.method() == null ? "" : " · " + ConversationMode.fromMethod(bubble.method()).label();
         String openText = bubble.isOpen() ? " · 공개" : " · 비공개";
@@ -343,7 +349,6 @@ public final class ProfileScreen extends JPanel {
         append(copy, label(meta, 11, SUBTLE), 0);
         row.add(copy, BorderLayout.CENTER);
 
-        UiSession.Room linkedRoom = session.room(bubble.bubbleId());
         if (linkedRoom != null && session.canOpen(linkedRoom)) {
             JButton enterBtn = button(linkedRoom.ended ? "기록 보기" : "대화로 이동", false,
                     () -> UiErrors.perform(this, () -> enterRoom.accept(linkedRoom.view)));

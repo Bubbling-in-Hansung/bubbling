@@ -1229,19 +1229,29 @@ class LiveProtocolTest {
             BubbleDto aliveBubble = new BubbleDto("my-alive", "내가 만든 활성 버블", BubbleCategory.CAREER,
                     BubbleMethod.TOGETHER, 4, 2, true, BubbleStatus.ALIVE, 3,
                     "2026-11-30T10:00:00", "2099-01-01T00:00:00");
+            BubbleDto activeExpiredBubble = new BubbleDto("my-active-expired", "내가 만든 진행 만료 버블", BubbleCategory.STUDY,
+                    BubbleMethod.TOGETHER, 4, 2, true, BubbleStatus.EXPIRED, 2,
+                    "2026-11-30T09:30:00", "2026-11-30T10:00:00");
+            BubbleDto endedBubble = new BubbleDto("my-ended", "내가 만든 종료 버블", BubbleCategory.LOVE,
+                    BubbleMethod.LISTEN, 2, 1, false, BubbleStatus.EXPIRED, 4,
+                    "2026-11-29T11:00:00", "2026-11-29T11:30:00");
             BubbleDto expiredBubble = new BubbleDto("my-expired", "내가 만든 만료 버블", BubbleCategory.DAILY,
                     BubbleMethod.LISTEN, 2, 1, false, BubbleStatus.EXPIRED, 1,
                     "2026-11-29T10:00:00", "2026-11-29T10:30:00");
             dispatcher.dispatch(new MessageEnvelope(MY_BUBBLE_LIST, null,
-                    codec.toPayload(List.of(aliveBubble, expiredBubble))));
+                    codec.toPayload(List.of(aliveBubble, activeExpiredBubble, endedBubble, expiredBubble))));
 
             BubbleDto peerBubble = new BubbleDto("peer-1", "참여한 남의 채팅방", BubbleCategory.LOVE,
                     BubbleMethod.SOLUTION, 2, 2, false, BubbleStatus.ALIVE, 5,
                     "2026-11-30T09:00:00", "2099-01-01T00:00:00");
             ChatRoomDto ownedRoom = chat(aliveBubble, true);
+            ChatRoomDto activeExpiredRoom = chat(activeExpiredBubble, true);
+            ChatRoomDto endedRoom = new ChatRoomDto("chat-my-ended", endedBubble, ChatRoomStatus.ENDED, "me", true,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.BUNNY)),
+                    endedBubble.createdAt(), "2026-11-29T11:10:00", null);
             ChatRoomDto peerRoom = chat(peerBubble, false);
             dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, null,
-                    codec.toPayload(List.of(ownedRoom, peerRoom))));
+                    codec.toPayload(List.of(ownedRoom, activeExpiredRoom, endedRoom, peerRoom))));
 
             dispatcher.dispatch(new MessageEnvelope(MY_GAME_STATISTICS, null, codec.toPayload(
                     new MyGameHistoryResponse(GameType.DINOSAUR_RUN, 420, 1040, 260.0, List.of(
@@ -1257,7 +1267,13 @@ class LiveProtocolTest {
             ProfileScreen profile = findComponent(application.get(), ProfileScreen.class);
             assertNotNull(profile);
             assertTrue(containsLabel(profile, "내가 만든 활성 버블"));
+            assertTrue(containsLabel(profile, "내가 만든 진행 만료 버블"));
+            assertTrue(containsLabel(profile, "내가 만든 종료 버블"));
             assertTrue(containsLabel(profile, "내가 만든 만료 버블"));
+            assertTrue(containsLabelText(profile, "종료됨 · 연애"));
+            assertTrue(containsLabelText(profile, "진행 중 (만료됨) · 학업"));
+            assertTrue(containsLabelText(profile, "만료됨 · 일상"));
+            assertNotNull(findButton(profile, "기록 보기"));
             assertFalse(data.session().rooms().stream().anyMatch(r -> "my-expired".equals(r.bubbleId)));
 
             assertTrue(containsLabel(profile, "420점"));
