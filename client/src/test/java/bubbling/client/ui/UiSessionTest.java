@@ -1,12 +1,20 @@
 package bubbling.client.ui;
 
 import bubbling.client.ui.model.UiSession;
+import bubbling.common.dto.bubble.BubbleDto;
+import bubbling.common.dto.bubble.BubbleRemovedEvent;
 import bubbling.common.dto.chat.ChatEndResponse;
 import bubbling.common.dto.chat.ChatMessageDto;
 import bubbling.common.dto.chat.ChatRequestDto;
+import bubbling.common.dto.chat.ChatRoomDto;
+import bubbling.common.dto.game.GameResultDto;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.enums.BubbleCategory;
+import bubbling.common.enums.BubbleMethod;
+import bubbling.common.enums.BubbleStatus;
 import bubbling.common.enums.ChatRequestRole;
 import bubbling.common.enums.ChatRequestStatus;
+import bubbling.common.enums.GameType;
 import bubbling.common.protocol.MessageType;
 import org.junit.jupiter.api.Test;
 
@@ -86,5 +94,42 @@ class UiSessionTest {
         assertTrue(session.hidden(room));
         assertTrue(room.joined);
         assertFalse(room.ended);
+    }
+
+    @Test
+    void tracksMyBubblesParticipatedRoomsAndGameStatisticsSeparatelyFromHomeRooms() {
+        var alive = ServerRoomFixtures.bubble("owned-1", "내 버블", BubbleCategory.DAILY, "2099-01-01T00:00:00");
+        var expired = new BubbleDto("owned-2", "만료 버블", BubbleCategory.CAREER, BubbleMethod.TOGETHER,
+                4, 1, true, BubbleStatus.EXPIRED, 2, "2026-11-16T00:00:00", "2026-11-16T01:00:00");
+        session.applyMyBubbles(new BubbleDto[] {alive, expired});
+
+        assertEquals(2, session.myBubbles().size());
+        assertTrue(session.rooms().isEmpty());
+
+        session.markBubbleRemoved(new BubbleRemovedEvent("owned-1", BubbleStatus.EXPIRED));
+        assertEquals(BubbleStatus.EXPIRED, session.myBubbles().getFirst().status());
+        session.markBubbleRemoved(new BubbleRemovedEvent("owned-2", BubbleStatus.DELETED));
+        assertEquals(1, session.myBubbles().size());
+
+        ChatRoomDto ownedChat = ServerRoomFixtures.chat(alive);
+        BubbleDto peerBubble = ServerRoomFixtures.bubble("peer-1", "남의 방", BubbleCategory.LOVE, "2099-01-01T00:00:00");
+        ChatRoomDto peerChat = new ChatRoomDto("chat-peer-1", peerBubble, ownedChat.status(),
+                "me-peer", false, ownedChat.participants(), peerBubble.createdAt(), null, null);
+        session.applyChatRooms(new ChatRoomDto[] {ownedChat, peerChat});
+
+        assertEquals(1, session.participatedOtherRooms().size());
+        assertEquals("peer-1", session.participatedOtherRooms().getFirst().bubbleId);
+
+        var stats = new MyGameHistoryResponse(GameType.DINOSAUR_RUN, 350, 500, 250.0,
+                List.of(new GameResultDto("r-1", GameType.DINOSAUR_RUN, 350, "2026-11-17T01:00:00")));
+        session.applyMyGameStatistics(stats);
+        assertEquals(350, session.bestScore(GameType.DINOSAUR_RUN));
+        assertEquals(stats, session.myGameStatistics(GameType.DINOSAUR_RUN));
+
+        session.resetLiveState();
+        assertTrue(session.myBubbles().isEmpty());
+        assertTrue(session.participatedOtherRooms().isEmpty());
+        assertNull(session.myGameStatistics(GameType.DINOSAUR_RUN));
+        assertEquals(0, session.bestScore(GameType.DINOSAUR_RUN));
     }
 }

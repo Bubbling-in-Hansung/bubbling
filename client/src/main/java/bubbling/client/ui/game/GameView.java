@@ -4,7 +4,7 @@ import bubbling.client.ui.dialog.NotificationCards;
 import bubbling.client.ui.model.CharacterChoice;
 import bubbling.client.ui.model.UiSession;
 import bubbling.common.dto.game.GameRankingResponse;
-import bubbling.common.enums.GameRankingType;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.enums.GameType;
 
 import javax.swing.JButton;
@@ -70,13 +70,13 @@ public final class GameView extends JPanel {
     }
 
     static JButton exitButton(Runnable onClose) {
-        JButton exit = button("게임 종료", false, onClose);
+        JButton exit = button("닫기", false, onClose);
         exit.putClientProperty("flat", true);
         exit.putClientProperty("soft", true);
         exit.putClientProperty("softHover", color("f9dce5"));
         exit.setBackground(DANGER_BG);
         exit.setForeground(DANGER_INK);
-        exit.getAccessibleContext().setAccessibleName("게임 종료");
+        exit.getAccessibleContext().setAccessibleName("닫기");
         return exit;
     }
 
@@ -107,8 +107,14 @@ public final class GameView extends JPanel {
     }
 
     public void refreshBestScores() {
-        session.requestGameRanking(GameRankingType.MAX, GameType.DINOSAUR_RUN, 1000);
-        session.requestGameRanking(GameRankingType.MAX, GameType.CATCH_FAVORITE, 1000);
+        session.requestMyGameStatistics(GameType.DINOSAUR_RUN);
+        session.requestMyGameStatistics(GameType.CATCH_FAVORITE);
+    }
+
+    public void onMyGameStatisticsLoaded(MyGameHistoryResponse response) {
+        lobbyPanel.refreshBestScores();
+        dinoPanel.syncBestScore();
+        catchPanel.syncBestScore();
     }
 
     public void onRankingLoaded(GameType gameType, GameRankingResponse response) {

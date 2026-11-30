@@ -19,6 +19,7 @@ import bubbling.common.dto.chat.ChatRequestDecisionRequest;
 import bubbling.common.dto.chat.ChatTypingDto;
 import bubbling.common.dto.game.GameRankingRequest;
 import bubbling.common.dto.game.GameResultRequest;
+import bubbling.common.dto.game.MyGameHistoryRequest;
 import bubbling.common.enums.BubbleCategory;
 import bubbling.common.enums.BubbleMethod;
 import bubbling.common.enums.GameRankingType;
@@ -115,6 +116,14 @@ public final class SessionRequests {
                 Objects.requireNonNull(rankingType),
                 Objects.requireNonNull(gameType),
                 Math.max(1, limit)));
+    }
+
+    public void requestMyBubbles() {
+        send.accept(MY_BUBBLE_LIST_REQUEST, null);
+    }
+
+    public void requestMyGameStatistics(GameType gameType) {
+        send.accept(MY_GAME_STATISTICS_REQUEST, new MyGameHistoryRequest(Objects.requireNonNull(gameType)));
     }
 
     private static BubbleCategory category(RoomView room) {

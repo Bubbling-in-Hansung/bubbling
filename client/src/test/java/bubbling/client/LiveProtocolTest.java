@@ -11,13 +11,17 @@ import bubbling.client.ui.drawing.TypingBubble;
 import bubbling.client.ui.game.CatchFavoriteGamePanel;
 import bubbling.client.ui.game.DinoRunGamePanel;
 import bubbling.client.ui.game.DinoSprites;
+import bubbling.client.ui.game.GameFrame;
 import bubbling.client.ui.game.GameGuidePanel;
 import bubbling.client.ui.game.GameLobbyPanel;
 import bubbling.client.ui.game.GameRankingPanel;
 import bubbling.client.ui.game.GameView;
 import bubbling.client.ui.model.UiData;
+import bubbling.client.ui.model.UiPages;
 import bubbling.client.ui.screen.BgmOverlayPanel;
 import bubbling.client.ui.screen.ChatScreen;
+import bubbling.client.ui.screen.ProfileScreen;
+import bubbling.client.ui.style.Styles;
 import bubbling.common.codec.JsonCodec;
 import bubbling.common.dto.auth.LoginResponse;
 import bubbling.common.dto.bubble.BubbleDetailRequest;
@@ -36,7 +40,10 @@ import bubbling.common.dto.chat.ChatTypingDto;
 import bubbling.common.dto.game.GameRankingData;
 import bubbling.common.dto.game.GameRankingRequest;
 import bubbling.common.dto.game.GameRankingResponse;
+import bubbling.common.dto.game.GameResultDto;
 import bubbling.common.dto.game.GameResultRequest;
+import bubbling.common.dto.game.MyGameHistoryRequest;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.dto.system.ExceptionResponse;
 import bubbling.common.dto.system.InitialStateDto;
 import bubbling.common.dto.user.UserDto;
@@ -648,31 +655,55 @@ class LiveProtocolTest {
             assertTrue(lobby.isVisible());
             assertEquals("여우", lobby.selectedCharacter().label());
 
-            JButton guideButton = findButton(lobby, "게임 방법");
+            JButton dinoGuideButton = (JButton) findByAccessibleName(lobby, "공룡 달리기 게임 방법");
+            JButton catchGuideButton = (JButton) findByAccessibleName(lobby, "좋아하는 아이템 잡기 게임 방법");
             JButton rankingButton = findButton(lobby, "랭킹 확인");
-            JButton startButton = findButton(lobby, "게임 시작");
-            JButton lobbyExitButton = findButton(lobby, "게임 종료");
-            assertNotNull(guideButton);
+            JButton startButton = findButton(lobby, "선택한 게임 시작");
+            JButton lobbyExitButton = findButton(lobby, "닫기");
+            assertNotNull(dinoGuideButton);
+            assertNotNull(catchGuideButton);
             assertNotNull(rankingButton);
             assertNotNull(startButton);
             assertNotNull(lobbyExitButton);
+            assertNull(findButton(lobby, "게임 종료"));
+            assertNull(findButton(lobby, "게임 시작"));
 
             rankingButton.doClick();
             GameRankingPanel ranking = findComponent(gameView, GameRankingPanel.class);
             assertNotNull(ranking);
             rankingPanelRef.set(ranking);
             assertTrue(ranking.isVisible());
+            assertNotNull(findButton(ranking, "닫기"));
+            JButton rankingRefreshButton = findButton(ranking, "새로고침");
+            assertNotNull(rankingRefreshButton);
+            assertNotNull(findButton(ranking, "뒤로 가기"));
+            assertNull(findButton(ranking, "게임 선택으로"));
             var req1 = sent.getLast();
             assertEquals(GAME_RANKING_REQUEST, req1.type());
             assertEquals(new GameRankingRequest(GameRankingType.MAX, GameType.DINOSAUR_RUN, 1000),
                     codec.fromPayload(req1.payload(), GameRankingRequest.class));
 
+            rankingRefreshButton.getModel().setRollover(true);
+            rankingRefreshButton.doClick();
+            assertEquals(Boolean.TRUE, rankingRefreshButton.getClientProperty("refreshFlashing"));
+            assertTrue(rankingRefreshButton.getModel().isRollover());
+            assertEquals(GAME_RANKING_REQUEST, sent.getLast().type());
+
             findButton(ranking, "좋아하는 아이템 잡기").doClick();
             assertEquals(new GameRankingRequest(GameRankingType.MAX, GameType.CATCH_FAVORITE, 1000),
                     codec.fromPayload(sent.getLast().payload(), GameRankingRequest.class));
             findButton(ranking, "누적 점수").doClick();
+            var sumReq = sent.getLast();
             assertEquals(new GameRankingRequest(GameRankingType.SUM, GameType.CATCH_FAVORITE, 1000),
-                    codec.fromPayload(sent.getLast().payload(), GameRankingRequest.class));
+                    codec.fromPayload(sumReq.payload(), GameRankingRequest.class));
+            var sumResp = new GameRankingResponse(
+                    GameRankingType.SUM,
+                    List.of(new GameRankingData(1, user, GameType.CATCH_FAVORITE, 500, null)),
+                    "2026-11-28T12:05:00");
+            dispatcher.dispatch(new MessageEnvelope(GAME_RANKING, sumReq.requestId(), codec.toPayload(sumResp)));
+            ranking.applyRanking(GameType.CATCH_FAVORITE, sumResp);
+            assertTrue(containsLabel(ranking, "1위 · 500점"));
+            assertFalse(containsLabelText(ranking, "null"));
             findButton(ranking, "평균 점수").doClick();
             assertEquals(new GameRankingRequest(GameRankingType.AVERAGE, GameType.CATCH_FAVORITE, 1000),
                     codec.fromPayload(sent.getLast().payload(), GameRankingRequest.class));
@@ -702,31 +733,32 @@ class LiveProtocolTest {
             assertTrue(containsLabel(ranking, "1위 · 420점"));
             assertTrue(containsLabel(ranking, "테스터 (나)"));
             assertTrue(containsLabel(ranking, "상대방"));
-            assertNotNull(findButton(ranking, "게임 종료"));
+            assertNotNull(findButton(ranking, "닫기"));
 
-            findButton(ranking, "게임 선택으로").doClick();
+            findButton(ranking, "뒤로 가기").doClick();
             assertTrue(lobby.isVisible());
             assertTrue(containsLabel(lobby, "내 최고 점수: 420점"));
 
-            findButton(lobby, "게임 방법").doClick();
+            ((JButton) findByAccessibleName(lobby, "공룡 달리기 게임 방법")).doClick();
             GameGuidePanel guide = findComponent(gameView, GameGuidePanel.class);
             assertNotNull(guide);
             assertTrue(guide.isVisible());
             assertFalse(lobby.isVisible());
-            assertNotNull(findButton(guide, "게임 종료"));
+            assertNotNull(findButton(guide, "닫기"));
+            assertNull(findButton(guide, "게임 선택으로"));
 
-            findButton(guide, "게임 선택으로").doClick();
+            findButton(guide, "뒤로 가기").doClick();
             assertTrue(lobby.isVisible());
 
-            JButton startButton = findButton(lobby, "게임 시작");
+            JButton startButton = findButton(lobby, "선택한 게임 시작");
             assertEquals(GameType.DINOSAUR_RUN, lobby.selectedGame());
             startButton.doClick();
             DinoRunGamePanel dinoPanel = findComponent(gameView, DinoRunGamePanel.class);
             assertNotNull(dinoPanel);
             assertTrue(dinoPanel.isVisible());
             assertTrue(dinoPanel.isRunning());
-            JButton dinoBackButton = findButton(dinoPanel, "게임 선택");
-            JButton dinoExitButton = findButton(dinoPanel, "게임 종료");
+            JButton dinoBackButton = findButton(dinoPanel, "뒤로 가기");
+            JButton dinoExitButton = findButton(dinoPanel, "닫기");
             JButton dinoRankingButton = findButton(dinoPanel, "랭킹 확인");
             JButton dinoRestartButton = findButton(dinoPanel, "다시 하기");
             assertNotNull(dinoBackButton);
@@ -750,8 +782,11 @@ class LiveProtocolTest {
             assertNotNull(catchPanel);
             assertTrue(catchPanel.isVisible());
             assertTrue(catchPanel.isRunning());
-            assertNotNull(findButton(catchPanel, "게임 종료"));
+            assertNotNull(findButton(catchPanel, "닫기"));
             assertNotNull(findByAccessibleName(catchPanel, "펭귄 ♥ 물고기"));
+            JButton catchCharButton = findButton(catchPanel, "토끼");
+            assertNotNull(catchCharButton);
+            assertFalse(catchCharButton.getParent().isVisible());
 
             assertTrue(CatchFavoriteGamePanel.spawnIntervalForProgress(0.0)
                     > CatchFavoriteGamePanel.spawnIntervalForProgress(0.5));
@@ -769,12 +804,13 @@ class LiveProtocolTest {
             assertTrue(CatchFavoriteGamePanel.spawnIntervalForProgress(1.0) <= 80L);
             assertTrue(CatchFavoriteGamePanel.maxItemsForProgress(1.0) >= 30);
 
-            findButton(catchPanel, "게임 선택").doClick();
+            findButton(catchPanel, "뒤로 가기").doClick();
             assertFalse(catchPanel.isRunning());
+            assertTrue(catchCharButton.getParent().isVisible());
             assertTrue(lobby.isVisible());
 
             assertFalse(closed.get());
-            findButton(lobby, "게임 종료").doClick();
+            findButton(lobby, "닫기").doClick();
             assertTrue(closed.get());
 
             data.session().saveGameResult(GameType.DINOSAUR_RUN, 180);
@@ -815,21 +851,22 @@ class LiveProtocolTest {
             reloggedView.refreshBestScores();
 
             var refreshed = sent.subList(beforeCount, sent.size()).stream()
-                    .filter(msg -> msg.type() == GAME_RANKING_REQUEST)
+                    .filter(msg -> msg.type() == MY_GAME_STATISTICS_REQUEST)
                     .toList();
             assertEquals(2, refreshed.size());
 
-            var catchResp = new GameRankingResponse(
-                    GameRankingType.MAX,
-                    List.of(new GameRankingData(1, user, GameType.CATCH_FAVORITE, 310, "2026-11-28T12:10:00")),
-                    "2026-11-28T12:15:00");
-            catchRankingResp.set(catchResp);
+            var dinoStats = new MyGameHistoryResponse(
+                    GameType.DINOSAUR_RUN, 420, 610, 305.0,
+                    List.of(new GameResultDto("g-1", GameType.DINOSAUR_RUN, 420, "2026-11-28T12:00:00")));
+            var catchStats = new MyGameHistoryResponse(
+                    GameType.CATCH_FAVORITE, 310, 310, 310.0,
+                    List.of(new GameResultDto("g-2", GameType.CATCH_FAVORITE, 310, "2026-11-28T12:10:00")));
 
             for (MessageEnvelope req : refreshed) {
-                GameRankingRequest parsed = codec.fromPayload(req.payload(), GameRankingRequest.class);
-                GameRankingResponse payload = parsed.gameType() == GameType.DINOSAUR_RUN
-                        ? dinoRankingResp.get() : catchResp;
-                dispatcher.dispatch(new MessageEnvelope(GAME_RANKING, req.requestId(), codec.toPayload(payload)));
+                MyGameHistoryRequest parsed = codec.fromPayload(req.payload(), MyGameHistoryRequest.class);
+                MyGameHistoryResponse payload = parsed.gameType() == GameType.DINOSAUR_RUN
+                        ? dinoStats : catchStats;
+                dispatcher.dispatch(new MessageEnvelope(MY_GAME_STATISTICS, req.requestId(), codec.toPayload(payload)));
             }
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -837,8 +874,10 @@ class LiveProtocolTest {
             assertEquals(310, data.session().bestScore(GameType.CATCH_FAVORITE));
 
             GameView reloggedView = reloggedViewRef.get();
-            reloggedView.onRankingLoaded(GameType.DINOSAUR_RUN, dinoRankingResp.get());
-            reloggedView.onRankingLoaded(GameType.CATCH_FAVORITE, catchRankingResp.get());
+            reloggedView.onMyGameStatisticsLoaded(
+                    new MyGameHistoryResponse(GameType.DINOSAUR_RUN, 420, 610, 305.0, List.of()));
+            reloggedView.onMyGameStatisticsLoaded(
+                    new MyGameHistoryResponse(GameType.CATCH_FAVORITE, 310, 310, 310.0, List.of()));
             assertTrue(containsLabel(reloggedView, "내 최고 점수: 420점"));
             assertTrue(containsLabel(reloggedView, "내 최고 점수: 310점"));
 
@@ -885,7 +924,9 @@ class LiveProtocolTest {
                     codec.toPayload(new InitialStateDto(List.of(sharedBubble, ownedBubble), 2))));
             dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "list",
                     codec.toPayload(List.of(sharedChat, ownedChat))));
-
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
             // Entering a non-owner room with an existing link starts auto-play immediately.
             view.enterRoom(data.session().room("shared").view);
             assertEquals("chat", view.currentPage());
@@ -1032,6 +1073,9 @@ class LiveProtocolTest {
             ApplicationView view = viewRef.get();
             dispatcher.dispatch(new MessageEnvelope(CHAT_MUSIC_CHANGED, null,
                     codec.toPayload(new ChatMusicDto("chat-owned", "https://youtu.be/alive"))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
             findButton(view, "홈으로").doClick();
             assertEquals("https://youtu.be/alive", fakePlayer.activeUrl);
             dispatcher.dispatch(new MessageEnvelope(CHAT_ENDED, null,
@@ -1063,6 +1107,9 @@ class LiveProtocolTest {
                     rejoinBubble.createdAt(), null, "https://youtu.be/s3");
             dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "rejoin",
                     codec.toPayload(List.of(rejoinChat))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = viewRef.get();
             view.enterRoom(data.session().room("rejoin").view);
             assertEquals("https://youtu.be/s3", fakePlayer.activeUrl);
 
@@ -1152,10 +1199,153 @@ class LiveProtocolTest {
         }
     }
 
+    @Test
+    void profileScreenLoadsMyBubblesParticipatedChatsAndGameStatistics() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+        var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            application.set(new ApplicationView(data, live));
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            int beforeProfile = sent.size();
+            application.get().showPage(UiPages.PROFILE);
+            var profileRequests = sent.subList(beforeProfile, sent.size());
+            assertTrue(profileRequests.stream().anyMatch(m -> m.type() == USER_INFO_REQUEST));
+            assertTrue(profileRequests.stream().anyMatch(m -> m.type() == MY_BUBBLE_LIST_REQUEST));
+            assertTrue(profileRequests.stream().anyMatch(m -> m.type() == MY_CHAT_ROOM_LIST_REQUEST));
+            assertEquals(2, profileRequests.stream().filter(m -> m.type() == MY_GAME_STATISTICS_REQUEST).count());
+
+            BubbleDto aliveBubble = new BubbleDto("my-alive", "내가 만든 활성 버블", BubbleCategory.CAREER,
+                    BubbleMethod.TOGETHER, 4, 2, true, BubbleStatus.ALIVE, 3,
+                    "2026-11-30T10:00:00", "2099-01-01T00:00:00");
+            BubbleDto activeExpiredBubble = new BubbleDto("my-active-expired", "내가 만든 진행 만료 버블", BubbleCategory.STUDY,
+                    BubbleMethod.TOGETHER, 4, 2, true, BubbleStatus.EXPIRED, 2,
+                    "2026-11-30T09:30:00", "2026-11-30T10:00:00");
+            BubbleDto endedBubble = new BubbleDto("my-ended", "내가 만든 종료 버블", BubbleCategory.LOVE,
+                    BubbleMethod.LISTEN, 2, 1, false, BubbleStatus.EXPIRED, 4,
+                    "2026-11-29T11:00:00", "2026-11-29T11:30:00");
+            BubbleDto expiredBubble = new BubbleDto("my-expired", "내가 만든 만료 버블", BubbleCategory.DAILY,
+                    BubbleMethod.LISTEN, 2, 1, false, BubbleStatus.EXPIRED, 1,
+                    "2026-11-29T10:00:00", "2026-11-29T10:30:00");
+            dispatcher.dispatch(new MessageEnvelope(MY_BUBBLE_LIST, null,
+                    codec.toPayload(List.of(aliveBubble, activeExpiredBubble, endedBubble, expiredBubble))));
+
+            BubbleDto peerBubble = new BubbleDto("peer-1", "참여한 남의 채팅방", BubbleCategory.LOVE,
+                    BubbleMethod.SOLUTION, 2, 2, false, BubbleStatus.ALIVE, 5,
+                    "2026-11-30T09:00:00", "2099-01-01T00:00:00");
+            ChatRoomDto ownedRoom = chat(aliveBubble, true);
+            ChatRoomDto activeExpiredRoom = chat(activeExpiredBubble, true);
+            ChatRoomDto endedRoom = new ChatRoomDto("chat-my-ended", endedBubble, ChatRoomStatus.ENDED, "me", true,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.BUNNY)),
+                    endedBubble.createdAt(), "2026-11-29T11:10:00", null);
+            ChatRoomDto peerRoom = chat(peerBubble, false);
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, null,
+                    codec.toPayload(List.of(ownedRoom, activeExpiredRoom, endedRoom, peerRoom))));
+
+            dispatcher.dispatch(new MessageEnvelope(MY_GAME_STATISTICS, null, codec.toPayload(
+                    new MyGameHistoryResponse(GameType.DINOSAUR_RUN, 420, 1040, 260.0, List.of(
+                            new GameResultDto("g-2", GameType.DINOSAUR_RUN, 190, "2026-11-30T10:30:00"),
+                            new GameResultDto("g-1", GameType.DINOSAUR_RUN, 420, "2026-11-30T11:00:00"),
+                            new GameResultDto("g-4", GameType.DINOSAUR_RUN, 120, "2026-11-30T11:30:00"),
+                            new GameResultDto("g-3", GameType.DINOSAUR_RUN, 310, "2026-11-30T12:00:00"))))));
+            dispatcher.dispatch(new MessageEnvelope(MY_GAME_STATISTICS, null, codec.toPayload(
+                    new MyGameHistoryResponse(GameType.CATCH_FAVORITE, 150, 150, 150.0, List.of(
+                            new GameResultDto("g-3", GameType.CATCH_FAVORITE, 150, "2026-11-30T12:00:00"))))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ProfileScreen profile = findComponent(application.get(), ProfileScreen.class);
+            assertNotNull(profile);
+            assertTrue(containsLabel(profile, "내가 만든 활성 버블"));
+            assertTrue(containsLabel(profile, "내가 만든 진행 만료 버블"));
+            assertTrue(containsLabel(profile, "내가 만든 종료 버블"));
+            assertTrue(containsLabel(profile, "내가 만든 만료 버블"));
+            assertTrue(containsLabelText(profile, "종료됨 · 연애"));
+            assertTrue(containsLabelText(profile, "진행 중 (만료됨) · 학업"));
+            assertTrue(containsLabelText(profile, "만료됨 · 일상"));
+            assertNotNull(findButton(profile, "기록 보기"));
+            assertFalse(data.session().rooms().stream().anyMatch(r -> "my-expired".equals(r.bubbleId)));
+
+            assertTrue(containsLabel(profile, "420점"));
+            assertTrue(containsLabel(profile, "1040점"));
+            assertTrue(containsLabel(profile, "260점"));
+            assertTrue(containsLabel(profile, "310점"));
+            assertTrue(containsLabel(profile, "190점"));
+            assertTrue(containsLabel(profile, "120점"));
+            assertTrue(containsLabel(profile, "최고 기록"));
+            assertTrue(containsLabel(profile, "2등"));
+            assertTrue(containsLabel(profile, "3등"));
+            assertTrue(containsLabel(profile, "4등"));
+            assertTrue(containsLabel(profile, "2026.11.30 11:00"));
+            assertFalse(containsLabelText(profile, "기록 #1"));
+
+            findButton(profile, "참여한 비눗방울").doClick();
+            assertTrue(containsLabel(profile, "참여한 남의 채팅방"));
+            assertFalse(containsLabel(profile, "내가 만든 활성 버블"));
+
+            findButton(profile, "좋아하는 아이템 잡기").doClick();
+            assertTrue(containsLabel(profile, "150점"));
+
+            JButton profileRefreshButton = findButton(profile, "새로고침");
+            assertNotNull(profileRefreshButton);
+            int beforeProfileRefresh = sent.size();
+            profileRefreshButton.doClick();
+            assertEquals(Boolean.TRUE, profileRefreshButton.getClientProperty("refreshFlashing"));
+            assertTrue(sent.subList(beforeProfileRefresh, sent.size()).stream()
+                    .anyMatch(m -> m.type() == MY_BUBBLE_LIST_REQUEST));
+
+            live.logout();
+            dispatcher.dispatch(new MessageEnvelope(LOGOUT_RESULT, sent.getLast().requestId(), null));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(data.session().myBubbles().isEmpty());
+            assertNull(data.session().myGameStatistics(GameType.DINOSAUR_RUN));
+            live.close();
+        });
+    }
+
+    @Test
+    void framesInstallBubblingAppIcons() throws Exception {
+        assertFalse(Styles.appIcons().isEmpty());
+        SwingUtilities.invokeAndWait(() -> {
+            var live = new LiveSession(message -> {});
+            var data = new UiData(live::send);
+            var gameFrame = new GameFrame(new GameView(data.session(), () -> {}), null);
+            try {
+                assertFalse(gameFrame.getIconImages().isEmpty());
+            } finally {
+                gameFrame.dispose();
+                live.close();
+            }
+        });
+    }
+
     private static boolean containsLabel(Container root, String text) {
         for (Component child : root.getComponents()) {
             if (child instanceof JLabel label && text.equals(label.getText())) return true;
             if (child instanceof Container nested && containsLabel(nested, text)) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsLabelText(Container root, String fragment) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JLabel label && label.getText() != null && label.getText().contains(fragment)) {
+                return true;
+            }
+            if (child instanceof Container nested && containsLabelText(nested, fragment)) {
+                return true;
+            }
         }
         return false;
     }

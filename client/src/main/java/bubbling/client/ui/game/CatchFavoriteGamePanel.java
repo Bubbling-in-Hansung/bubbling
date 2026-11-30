@@ -94,6 +94,7 @@ public final class CatchFavoriteGamePanel extends JPanel {
     private final JLabel bestLabel = label("최고 0점", 12, SUBTLE);
     private final JLabel timerLabel = title("30.0초", 14);
     private final JLabel scoreLabel = title("0점", 14);
+    private final JPanel pickerBar;
     private final JButton restartButton;
     private final PlayBoard board = new PlayBoard();
     private final JPanel characterBadge = new JPanel() {
@@ -185,10 +186,6 @@ public final class CatchFavoriteGamePanel extends JPanel {
         timerLabel.setForeground(PURPLE);
         metrics.add(timerLabel);
         metrics.add(scoreLabel);
-        metrics.add(button("게임 선택", false, () -> {
-            stopGame();
-            this.onBackToLobby.run();
-        }));
         metrics.add(GameView.exitButton(() -> {
             stopGame();
             onCloseWindow.run();
@@ -197,7 +194,7 @@ public final class CatchFavoriteGamePanel extends JPanel {
         GameFrame.installDragHandle(hudBar);
         northSection.add(hudBar, BorderLayout.NORTH);
 
-        JPanel pickerBar = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pickerBar = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         pickerBar.add(label("캐릭터 변경:", 11, SUBTLE));
         for (CharacterChoice choice : CharacterChoice.values()) {
             FavoriteItem fav = FavoriteItem.forChoice(choice);
@@ -229,6 +226,10 @@ public final class CatchFavoriteGamePanel extends JPanel {
         footer.add(targetFooterBadge, BorderLayout.WEST);
 
         JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
+        actions.add(button("뒤로 가기", false, () -> {
+            stopGame();
+            this.onBackToLobby.run();
+        }));
         actions.add(button("랭킹 확인", false, this.onShowRanking));
         restartButton = button("다시 하기", true, () -> startNewRound(selectedCharacter));
         restartButton.putClientProperty("gradient", true);
@@ -300,18 +301,23 @@ public final class CatchFavoriteGamePanel extends JPanel {
         running = true;
         finished = false;
         resultSubmitted = false;
+        pickerBar.setVisible(false);
         updateCharacterButtonsEnabled(false);
         restartButton.setEnabled(false);
         updateHud();
         spawnNextItem(0.0);
         loop.start();
+        revalidate();
         board.repaint();
     }
 
     public void stopGame() {
         loop.stop();
         running = false;
+        pickerBar.setVisible(true);
         updateCharacterButtonsEnabled(true);
+        revalidate();
+        repaint();
     }
 
     public void markResultSaved() {
@@ -472,8 +478,11 @@ public final class CatchFavoriteGamePanel extends JPanel {
         finished = true;
         items.clear();
         feedbacks.clear();
+        pickerBar.setVisible(true);
         updateCharacterButtonsEnabled(true);
         restartButton.setEnabled(true);
+        revalidate();
+        repaint();
         bestScore = Math.max(bestScore, score);
         session.recordLocalScore(GameType.CATCH_FAVORITE, score);
         updateHud();
@@ -544,8 +553,12 @@ public final class CatchFavoriteGamePanel extends JPanel {
                 g.drawOval(cx - r, cy - r, r * 2, r * 2);
                 spawned.item.paint(g, cx - 15, cy - 15, 30);
 
-                if (remainingRatio < 0.25) {
-                    g.setColor(spawned.item == target ? PURPLE : SUBTLE);
+                if (spawned.item == target) {
+                    g.setColor(remainingRatio < 0.25 ? BADGE_RED : PURPLE);
+                    g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.drawArc(cx - r, cy - r, r * 2, r * 2, 90, (int) Math.round(-360.0 * remainingRatio));
+                } else if (remainingRatio < 0.25) {
+                    g.setColor(SUBTLE);
                     g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                     g.drawArc(cx - r, cy - r, r * 2, r * 2, 90, (int) Math.round(-360.0 * remainingRatio));
                 }

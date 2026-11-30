@@ -276,12 +276,6 @@ public final class DinoRunGamePanel extends JPanel {
         JPanel rightHud = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         rightHud.add(bestLabel);
         rightHud.add(scoreLabel);
-        JButton backButton = button("게임 선택", false, () -> {
-            stopGame();
-            this.onBackToLobby.run();
-        });
-        backButton.setFocusable(false);
-        rightHud.add(backButton);
         JButton exitButton = GameView.exitButton(() -> {
             stopGame();
             onCloseWindow.run();
@@ -303,6 +297,12 @@ public final class DinoRunGamePanel extends JPanel {
         footer.add(statusLabel, BorderLayout.WEST);
 
         JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JButton backButton = button("뒤로 가기", false, () -> {
+            stopGame();
+            this.onBackToLobby.run();
+        });
+        backButton.setFocusable(false);
+        actions.add(backButton);
         JButton rankingButton = button("랭킹 확인", false, this.onShowRanking);
         rankingButton.setFocusable(false);
         actions.add(rankingButton);
