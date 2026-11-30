@@ -9,6 +9,7 @@ import bubbling.client.ui.dialog.NotificationCards;
 import bubbling.common.dto.chat.ChatParticipantDto;
 import bubbling.common.dto.chat.ChatPositionDto;
 import bubbling.common.dto.game.GameRankingResponse;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.dto.user.UserDto;
 import bubbling.common.enums.GameType;
 import bubbling.client.ui.model.*;
@@ -83,7 +84,7 @@ public final class ApplicationView extends JPanel {
         conversations = new ConversationListScreen(data, this::enterRoom, this::roomNotificationDescription);
         shellDeck.add(conversations, CONVERSATIONS);
         headerContent.add(title("나의 대화", 14), CONVERSATIONS);
-        profileScreen = new ProfileScreen(data, live::updateProfile);
+        profileScreen = new ProfileScreen(data, live::updateProfile, this::enterRoom, live::requestProfileData);
         shellDeck.add(profileScreen, PROFILE);
         shell.add(shellDeck);
         deck.add(shell, "shell");
@@ -310,8 +311,11 @@ public final class ApplicationView extends JPanel {
         }
         revalidate();
         repaint();
-        if (page.equals(PROFILE) && changedPage) {
-            live.requestAccount();
+        if (page.equals(PROFILE)) {
+            profileScreen.refresh();
+            if (changedPage) {
+                live.requestProfileData();
+            }
         }
     }
 
@@ -550,6 +554,13 @@ public final class ApplicationView extends JPanel {
         }
     }
 
+    public void myGameStatisticsLoaded(MyGameHistoryResponse response) {
+        if (gameView != null) {
+            gameView.onMyGameStatisticsLoaded(response);
+        }
+        profileScreen.refresh();
+    }
+
     public Component notificationTarget() {
         return gameFrame != null && gameFrame.isShowing() && gameFrame.isActive() && gameView != null
                 ? gameView
@@ -593,6 +604,7 @@ public final class ApplicationView extends JPanel {
     public void refreshLiveState() {
         if (currentPage.equals(HOME)) home.refresh();
         if (currentPage.equals(CONVERSATIONS)) conversations.refresh();
+        if (currentPage.equals(PROFILE)) profileScreen.refresh();
         if (currentPage.equals(CHAT)) {
             chat.refreshLive();
         }
@@ -612,6 +624,7 @@ public final class ApplicationView extends JPanel {
         data.session().resetLiveState();
         home.resetLive();
         chat.resetLive();
+        profileScreen.refresh();
         updateAccount(null);
         caption.setText("");
     }
