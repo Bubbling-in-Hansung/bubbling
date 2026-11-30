@@ -23,6 +23,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagLayout;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -91,8 +92,6 @@ public final class GameRankingPanel extends JPanel {
         titleRow.add(copy, BorderLayout.CENTER);
 
         JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        topActions.add(button("새로고침", false, this::requestCurrentRanking));
-        topActions.add(button("게임 선택으로", false, onBackToLobby));
         topActions.add(GameView.exitButton(onCloseWindow));
         titleRow.add(topActions, BorderLayout.EAST);
         GameFrame.installDragHandle(titleRow);
@@ -134,7 +133,12 @@ public final class GameRankingPanel extends JPanel {
         append(myCopy, mySummaryDetail, 0);
         myLeft.add(myCopy);
         myBanner.add(myLeft, BorderLayout.WEST);
-        myBanner.add(aggregateAtLabel, BorderLayout.EAST);
+        JPanel myRight = panel(new GridBagLayout());
+        JPanel myRightActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        myRightActions.add(aggregateAtLabel);
+        myRightActions.add(refreshButton(this::requestCurrentRanking));
+        myRight.add(myRightActions);
+        myBanner.add(myRight, BorderLayout.EAST);
         center.add(myBanner, BorderLayout.NORTH);
 
         listBody.setBorder(BorderFactory.createEmptyBorder(2, 0, 8, 0));
@@ -142,7 +146,7 @@ public final class GameRankingPanel extends JPanel {
         add(center, BorderLayout.CENTER);
 
         JPanel footer = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.add(button("게임 선택으로", false, onBackToLobby));
+        footer.add(button("뒤로 가기", false, onBackToLobby));
         JButton playButton = button("이 게임 시작하기", true, () -> this.onStartGame.accept(activeGame));
         playButton.putClientProperty("gradient", true);
         playButton.setPreferredSize(new Dimension(148, 40));

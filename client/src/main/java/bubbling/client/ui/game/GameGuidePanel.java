@@ -47,7 +47,6 @@ public final class GameGuidePanel extends JPanel {
         append(copy, label("각 미니 게임의 조작 방법과 점수 규칙을 확인해 보세요.", 12, SUBTLE), 0);
         titleRow.add(copy, BorderLayout.CENTER);
         JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        topActions.add(button("게임 선택으로", false, onBackToLobby));
         topActions.add(GameView.exitButton(onCloseWindow));
         titleRow.add(topActions, BorderLayout.EAST);
         GameFrame.installDragHandle(titleRow);
@@ -66,7 +65,7 @@ public final class GameGuidePanel extends JPanel {
         add(guideDeck, BorderLayout.CENTER);
 
         JPanel footer = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.add(button("게임 선택으로", false, onBackToLobby));
+        footer.add(button("뒤로 가기", false, onBackToLobby));
         JButton startButton = button("이 게임 시작하기", true, () -> onStartGame.accept(activeGame));
         startButton.putClientProperty("gradient", true);
         startButton.setPreferredSize(new Dimension(148, 40));
