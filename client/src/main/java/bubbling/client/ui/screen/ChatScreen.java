@@ -47,6 +47,7 @@ public final class ChatScreen extends JPanel {
     private final javax.swing.Timer activityTimer;
     private final javax.swing.Timer typingIdleTimer;
     private boolean typingActive;
+    private boolean replacingInput;
     private UiSession.Room typingRoom;
     private RoomScene scene;
     private final PrivacyNotice privacyNotice = new PrivacyNotice();
@@ -269,7 +270,13 @@ public final class ChatScreen extends JPanel {
                 String candidate = original.substring(0, offset) + insertion + original.substring(offset + length);
                 // Let the IME finish composing; enforce the limit on committed text and send.
                 if (attributes != null && attributes.isDefined(StyleConstants.ComposedTextAttribute) || MessageText.acceptsInput(candidate)) {
-                    bypass.replace(offset, length, insertion, attributes);
+                    replacingInput = true;
+                    try {
+                        bypass.replace(offset, length, insertion, attributes);
+                    } finally {
+                        replacingInput = false;
+                    }
+                    onInputChanged();
                 } else {
                     Toolkit.getDefaultToolkit().beep();
                 }
@@ -280,15 +287,15 @@ public final class ChatScreen extends JPanel {
         input.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
-                onInputChanged();
+                if (!replacingInput) onInputChanged();
             }
             @Override
             public void removeUpdate(DocumentEvent e) {
-                onInputChanged();
+                if (!replacingInput) onInputChanged();
             }
             @Override
             public void changedUpdate(DocumentEvent e) {
-                onInputChanged();
+                if (!replacingInput) onInputChanged();
             }
         });
         timer = new javax.swing.Timer(SPEECH_REFRESH_MS, e -> {
