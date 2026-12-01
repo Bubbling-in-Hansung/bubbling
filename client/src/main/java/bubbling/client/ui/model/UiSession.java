@@ -407,12 +407,7 @@ public final class UiSession {
     }
 
     private Instant timestamp(String raw) {
-        if (raw == null) return null;
-        try {
-            return LocalDateTime.parse(raw).atZone(clock.getZone()).toInstant();
-        } catch (java.time.format.DateTimeParseException e) {
-            return null;
-        }
+        return UiFormats.parseInstant(raw, clock.getZone());
     }
 
     public void resetLiveState() {
