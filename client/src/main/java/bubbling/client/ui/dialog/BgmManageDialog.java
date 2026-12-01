@@ -16,11 +16,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
-import java.awt.Rectangle;
-import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -33,7 +29,6 @@ public final class BgmManageDialog extends JDialog {
     private static final int DIALOG_WIDTH = 500;
     private static final int DIALOG_HEIGHT = 600;
     private static final Color FIELD_LABEL = color("575164");
-    private static final Color INPUT_INK = color("484252");
     private static final Color QUEUE_ROW_BG = color("faf8ff");
 
     private final UiSession.Room room;
@@ -56,12 +51,6 @@ public final class BgmManageDialog extends JDialog {
         super(owner, "배경음악 설정", ModalityType.APPLICATION_MODAL);
         this.room = room;
         this.bgm = bgm;
-        ModalStyle.prepare(this);
-
-        JPanel card = ModalStyle.surface(14);
-        card.add(ModalStyle.header("배경음악 설정",
-                "유튜브 등 외부 링크를 입력하면 채팅방 모두에게 배경음악이 재생돼요.",
-                this::dispose), BorderLayout.NORTH);
 
         JPanel content = panel(new BorderLayout(0, 8));
         JPanel topForm = column();
@@ -84,12 +73,7 @@ public final class BgmManageDialog extends JDialog {
         JLabel urlCaption = label("외부 링크 (URL)", 10, FIELD_LABEL);
         urlCaption.setFont(font(10, true));
         urlCaption.setLabelFor(urlField);
-        urlField.setFont(font(11, false));
-        urlField.setForeground(INPUT_INK);
-        urlField.setBackground(SURFACE);
-        urlField.putClientProperty("FlatLaf.style", "arc: 10; borderColor: #e7e2ef");
-        urlField.setPreferredSize(new Dimension(0, 40));
-        urlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        ModalStyle.styleInput(urlField, 11);
         urlField.getAccessibleContext().setAccessibleName("배경음악 외부 링크");
         urlField.addActionListener(e -> changeImmediately());
         append(topForm, urlCaption, 6);
@@ -124,17 +108,14 @@ public final class BgmManageDialog extends JDialog {
         JLabel queueNote = label("현재 곡이 끝나면 대기열의 다음 링크가 서버로 자동 전송돼요. (반복 재생 없음)", 10, MUTED);
         content.add(queueNote, BorderLayout.SOUTH);
 
-        card.add(content, BorderLayout.CENTER);
+        JPanel actions = ModalStyle.footerActions(8,
+                ModalStyle.action("닫기", false, this::dispose),
+                ModalStyle.action("대기열 추가", false, this::enqueueUrl),
+                ModalStyle.action("바로 변경", true, this::changeImmediately));
 
-        JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        actions.add(ModalStyle.action("닫기", false, this::dispose));
-        actions.add(ModalStyle.action("대기열 추가", false, this::enqueueUrl));
-        actions.add(ModalStyle.action("바로 변경", true, this::changeImmediately));
-        card.add(actions, BorderLayout.SOUTH);
-
-        setContentPane(card);
-        fitToScreen();
-        ModalStyle.install(this);
+        ModalStyle.mount(this, getTitle(),
+                "유튜브 등 외부 링크를 입력하면 채팅방 모두에게 배경음악이 재생돼요.",
+                14, content, actions, DIALOG_WIDTH, DIALOG_HEIGHT, true);
 
         bgm.addListener(syncListener);
         addWindowListener(new WindowAdapter() {
@@ -166,7 +147,7 @@ public final class BgmManageDialog extends JDialog {
             if (normalized == null) {
                 throw new IllegalArgumentException("대기열에 추가할 외부 링크를 입력해 주세요.");
             }
-            boolean startsImmediately = room.musicUrl == null || room.musicUrl.isBlank();
+            boolean startsImmediately = (room.musicUrl == null || room.musicUrl.isBlank()) && !room.musicStartPending;
             bgm.enqueueRoomMusic(room, normalized);
             urlField.setText("");
             showNotice(startsImmediately
@@ -235,14 +216,6 @@ public final class BgmManageDialog extends JDialog {
         }
         queueList.revalidate();
         queueList.repaint();
-    }
-
-    private void fitToScreen() {
-        GraphicsConfiguration configuration = getGraphicsConfiguration();
-        Rectangle bounds = configuration.getBounds();
-        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
-        setSize(Math.min(DIALOG_WIDTH, bounds.width - insets.left - insets.right - 40),
-                Math.min(DIALOG_HEIGHT, bounds.height - insets.top - insets.bottom - 40));
     }
 
     private static String truncate(String text, int max) {

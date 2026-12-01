@@ -18,8 +18,8 @@ final class RoomDetailPanel extends JPanel {
     private static final Color CATEGORY_BG = color("f1edff"), CATEGORY_INK = color("7052cb"),
             PRIVACY_BG = color("edf8f7"), PRIVACY_INK = color("418e7e"), VALUE_INK = color("585165"),
             ROW_SEPARATOR = color("f0edf5");
-    private final JLabel category = badge("", CATEGORY_BG, CATEGORY_INK);
-    private final JLabel privacy = badge("", PRIVACY_BG, PRIVACY_INK);
+    private final JLabel category = pillBadge("", CATEGORY_BG, CATEGORY_INK, 10, false, 24, new Insets(5, 10, 5, 10));
+    private final JLabel privacy = pillBadge("", PRIVACY_BG, PRIVACY_INK, 10, false, 24, new Insets(5, 10, 5, 10));
     private final JLabel mode = valueLabel();
     private final JLabel remaining = valueLabel();
     private final JLabel people = valueLabel();
@@ -125,23 +125,6 @@ final class RoomDetailPanel extends JPanel {
         row.add(label(name, 11, MUTED), BorderLayout.WEST);
         row.add(value, BorderLayout.EAST);
         return row;
-    }
-
-    private static JLabel badge(String text, Color background, Color foreground) {
-        JLabel badge = new JLabel(text, SwingConstants.CENTER) {
-            @Override
-            protected void paintComponent(Graphics source) {
-                Graphics2D g = graphics(source);
-                g.setColor(background);
-                g.fillRoundRect(0, 0, getWidth(), getHeight(), 24, 24);
-                g.dispose();
-                super.paintComponent(source);
-            }
-        };
-        badge.setFont(font(10, false));
-        badge.setForeground(foreground);
-        badge.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
-        return badge;
     }
 
     private static JPanel note(String text) {
