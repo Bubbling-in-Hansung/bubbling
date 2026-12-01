@@ -24,11 +24,10 @@ public final class PasswordChangeDialog extends JDialog {
         JPanel form = column();
         JPasswordField currentPassword = passwordField("현재 비밀번호를 입력해주세요");
         JPasswordField newPassword = passwordField("8~64자 · 영문, 숫자, 특수문자 포함");
-        newPassword.setToolTipText("허용 특수문자: !@#$%^&*");
         JPasswordField confirmPassword = passwordField("새 비밀번호를 한 번 더 입력해주세요");
 
         append(form, field("현재 비밀번호", currentPassword), 14);
-        append(form, field("새 비밀번호", newPassword), 14);
+        append(form, field("새 비밀번호", "허용 특수문자: !@#$%^&*", newPassword), 14);
         append(form, field("새 비밀번호 확인", confirmPassword), 0);
         body.add(ModalStyle.scrollContent(form), BorderLayout.CENTER);
 
@@ -94,11 +93,26 @@ public final class PasswordChangeDialog extends JDialog {
     }
 
     private static JPanel field(String caption, JComponent input) {
+        return field(caption, null, input);
+    }
+
+    private static JPanel field(String caption, String hint, JComponent input) {
         JPanel field = column();
         JLabel name = label(caption, 10, FIELD_LABEL);
         name.setFont(font(10, true));
         name.setLabelFor(input);
-        append(field, name, 7);
+        if (hint == null || hint.isBlank()) {
+            append(field, name, 7);
+        } else {
+            FlowLayout layout = new FlowLayout(FlowLayout.LEFT, 0, 0);
+            layout.setAlignOnBaseline(true);
+            JPanel labelRow = panel(layout);
+            labelRow.add(name);
+            labelRow.add(Box.createHorizontalStrut(8));
+            labelRow.add(label(hint, 10, MUTED));
+            labelRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, labelRow.getPreferredSize().height));
+            append(field, labelRow, 7);
+        }
         append(field, input, 0);
         field.setMaximumSize(new Dimension(Integer.MAX_VALUE, field.getPreferredSize().height));
         return field;
