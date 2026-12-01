@@ -168,7 +168,6 @@ public final class LiveSession {
         onAuthenticated(dispatcher, BUBBLE_UPDATED, BubbleDto.class, bubble -> {
             state.applyBubble(bubble);
             view.refreshLiveState();
-            refreshRooms();
         });
         onAuthenticated(dispatcher, BUBBLE_REACTED, BubbleReactionEvent.class, reaction -> {
             state.updateReactionCount(reaction.bubbleId(), reaction.reactionCount());

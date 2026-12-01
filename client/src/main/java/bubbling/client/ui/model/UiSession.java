@@ -158,6 +158,12 @@ public final class UiSession {
         room.reactionCount = Math.max(room.reactionCount, bubble.reactionCount());
         room.removed = bubble.status() != BubbleStatus.ALIVE;
         room.deleted = bubble.status() == BubbleStatus.DELETED;
+        for (int i = 0; i < myBubbles.size(); i++) {
+            if (bubbleId.equals(myBubbles.get(i).bubbleId())) {
+                myBubbles.set(i, bubble);
+                break;
+            }
+        }
         return room;
     }
 
