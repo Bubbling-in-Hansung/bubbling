@@ -198,8 +198,9 @@ public final class ApplicationView extends JPanel {
         top.add(chatButton);
         top.add(Box.createVerticalStrut(10));
         gameButton = sidebarNavButton("게임", sidebarIcon("game", () -> 0),
-                false, this::openGameWindow);
+                false, this::toggleGameWindow);
         gameButton.getAccessibleContext().setAccessibleName("게임");
+        updateGameButtonState(false);
         top.add(gameButton);
         sidebar.add(top, BorderLayout.NORTH);
         JPanel bottom = column();
@@ -450,6 +451,25 @@ public final class ApplicationView extends JPanel {
         repaint();
     }
 
+    public boolean isGameWindowOpen() {
+        return gameFrame != null && gameFrame.isDisplayable() && gameFrame.isVisible();
+    }
+
+    public void toggleGameWindow() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("Use EDT");
+        }
+        if (isGameWindowOpen()) {
+            if ((gameFrame.getExtendedState() & Frame.ICONIFIED) != 0) {
+                openGameWindow();
+            } else {
+                closeGameWindow();
+            }
+            return;
+        }
+        openGameWindow();
+    }
+
     public void openGameWindow() {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("Use EDT");
@@ -462,6 +482,7 @@ public final class ApplicationView extends JPanel {
             gameFrame.setVisible(true);
             gameFrame.toFront();
             gameFrame.requestFocus();
+            updateGameButtonState(true);
             return;
         }
         GameView createdView = new GameView(data.session(), this::closeGameWindow);
@@ -475,6 +496,7 @@ public final class ApplicationView extends JPanel {
                 }
                 if (gameFrame == createdFrame) {
                     gameFrame = null;
+                    updateGameButtonState(false);
                 }
             }
         });
@@ -482,6 +504,7 @@ public final class ApplicationView extends JPanel {
         gameFrame = createdFrame;
         createdView.refreshBestScores();
         createdFrame.setVisible(true);
+        updateGameButtonState(true);
     }
 
     public void closeGameWindow() {
@@ -489,12 +512,20 @@ public final class ApplicationView extends JPanel {
         GameView view = gameView;
         gameFrame = null;
         gameView = null;
+        updateGameButtonState(false);
         if (view != null) {
             view.stopAllGames();
         }
         if (frame != null && frame.isDisplayable()) {
             frame.dispose();
         }
+    }
+
+    private void updateGameButtonState(boolean open) {
+        if (gameButton == null) return;
+        gameButton.setSelected(open);
+        gameButton.setToolTipText(open ? "미니 게임 닫기" : "미니 게임 열기");
+        gameButton.repaint();
     }
 
     @Override

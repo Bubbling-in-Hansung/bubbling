@@ -1614,6 +1614,48 @@ class LiveProtocolTest {
         });
     }
 
+    @Test
+    void gameSidebarButtonTogglesGameFrameOpenAndClosed() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            application.set(new ApplicationView(data, live));
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                ApplicationView view = application.get();
+                JButton gameButton = findButton(view, "게임");
+                assertNotNull(gameButton);
+                assertFalse(view.isGameWindowOpen());
+                assertFalse(gameButton.isSelected());
+
+                gameButton.doClick();
+                assertTrue(view.isGameWindowOpen());
+                assertTrue(gameButton.isSelected());
+                assertEquals("미니 게임 닫기", gameButton.getToolTipText());
+
+                gameButton.doClick();
+                assertFalse(view.isGameWindowOpen());
+                assertFalse(gameButton.isSelected());
+                assertEquals("미니 게임 열기", gameButton.getToolTipText());
+            } finally {
+                application.get().closeGameWindow();
+                live.close();
+            }
+        });
+    }
+
     private static boolean containsLabel(Container root, String text) {
         for (Component child : root.getComponents()) {
             if (child instanceof JLabel label && text.equals(label.getText())) return true;
