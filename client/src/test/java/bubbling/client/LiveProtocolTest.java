@@ -47,6 +47,7 @@ import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.dto.system.ExceptionResponse;
 import bubbling.common.dto.system.InitialStateDto;
 import bubbling.common.dto.user.UserDto;
+import bubbling.common.dto.user.UserUpdateRequest;
 import bubbling.common.enums.BubbleCategory;
 import bubbling.common.enums.BubbleMethod;
 import bubbling.common.enums.BubbleStatus;
@@ -1327,6 +1328,289 @@ class LiveProtocolTest {
                 gameFrame.dispose();
                 live.close();
             }
+        });
+    }
+
+    @Test
+    void bubbleUpdatedAppliesChangesWithoutRequeryingAllRooms() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+        var sentCountBefore = new AtomicInteger();
+        var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            application.set(new ApplicationView(data, live));
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+
+            BubbleDto owned = bubble("owned");
+            dispatcher.dispatch(new MessageEnvelope(INITIAL_STATE, "init",
+                    codec.toPayload(new InitialStateDto(List.of(owned), 1))));
+            dispatcher.dispatch(new MessageEnvelope(MY_BUBBLE_LIST, "my",
+                    codec.toPayload(List.of(owned))));
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "list",
+                    codec.toPayload(List.of(chat(owned, true)))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            sentCountBefore.set(sent.size());
+            BubbleDto updated = new BubbleDto("owned", "수정된 고민", BubbleCategory.CAREER, BubbleMethod.SOLUTION,
+                    4, 3, true, BubbleStatus.ALIVE, 5, "2026-11-23T00:00:00", "2099-01-01T01:00:00");
+            dispatcher.dispatch(new MessageEnvelope(BUBBLE_UPDATED, null, codec.toPayload(updated)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(sent.subList(sentCountBefore.get(), sent.size()).isEmpty());
+            var room = data.session().room("owned");
+            assertNotNull(room);
+            assertEquals("수정된 고민", room.view.title());
+            assertEquals("수정된 고민", data.session().myBubbles().getFirst().title());
+            live.close();
+        });
+    }
+
+    @Test
+    void nonOwnerCanLeaveEndedChatRoom() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+        var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            application.set(new ApplicationView(data, live));
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+
+            BubbleDto endedBubble = new BubbleDto("ended-peer", "종료된 남의 방", BubbleCategory.DAILY,
+                    BubbleMethod.TOGETHER, 4, 2, false, BubbleStatus.EXPIRED, 0,
+                    "2026-11-23T00:00:00", "2026-11-23T00:30:00");
+            ChatRoomDto endedChat = new ChatRoomDto("chat-ended-peer", endedBubble, ChatRoomStatus.ENDED, "me", false,
+                    List.of(new ChatParticipantDto("me", "익명", ProfileCharacter.BUNNY)),
+                    endedBubble.createdAt(), "2026-11-23T00:20:00", null);
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "list",
+                    codec.toPayload(List.of(endedChat))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = application.get();
+            view.enterRoom(data.session().room("ended-peer").view);
+            assertEquals(UiPages.CHAT, view.currentPage());
+            ChatScreen chatScreen = findComponent(view, ChatScreen.class);
+            assertNotNull(chatScreen);
+            JButton sendBtn = findButton(chatScreen, "전송");
+            JButton leaveBtn = findButton(chatScreen, "퇴장");
+            assertNotNull(sendBtn);
+            assertNotNull(leaveBtn);
+            assertFalse(sendBtn.isEnabled());
+            assertTrue(leaveBtn.isVisible());
+            assertTrue(leaveBtn.isEnabled());
+            live.close();
+        });
+    }
+
+    @Test
+    void nicknameUpdateSendsUserUpdateAndUpdatesProfile() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+        var rootRef = new AtomicReference<JRootPane>();
+        var user = new UserDto("user-1", "tester123", "기존닉", ProfileCharacter.FOX, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            var root = new JRootPane();
+            var view = new ApplicationView(data, live);
+            root.setContentPane(view);
+            rootRef.set(root);
+            application.set(view);
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = application.get();
+            view.showPage(UiPages.PROFILE);
+            ProfileScreen profile = findComponent(view, ProfileScreen.class);
+            assertNotNull(profile);
+            assertNotNull(findButton(profile, "닉네임 변경"));
+            live.updateNickname("  새닉네임  ");
+            MessageEnvelope updateReq = sent.getLast();
+            assertEquals(USER_UPDATE, updateReq.type());
+            UserUpdateRequest dto = codec.fromPayload(updateReq.payload(), UserUpdateRequest.class);
+            assertEquals("새닉네임", dto.nickname());
+            assertEquals(ProfileCharacter.FOX, dto.profile());
+
+            UserDto updatedUser = new UserDto("user-1", "tester123", "새닉네임", ProfileCharacter.FOX,
+                    "2026-11-23T00:00:00");
+            dispatcher.dispatch(new MessageEnvelope(USER_UPDATED, updateReq.requestId(),
+                    codec.toPayload(updatedUser)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            ApplicationView view = application.get();
+            assertTrue(containsLabel(view, "새닉네임님"));
+            assertTrue(containsLabel(view, "새닉네임님의 공간"));
+            assertNotNull(findByAccessibleName(rootRef.get().getLayeredPane(), "닉네임 변경 완료"));
+            NotificationCards.clear(rootRef.get());
+            live.close();
+        });
+    }
+
+    @Test
+    void bgmStopsWhenEnteringEndedDifferentRoom() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var fakePlayer = new FakeBgmPlayer();
+        var viewRef = new AtomicReference<ApplicationView>();
+        var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.FOX, "2026-11-23T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            var view = new ApplicationView(data, live, fakePlayer);
+            viewRef.set(view);
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+
+            var activeBubble = bubble("active-bgm");
+            var activeChat = new ChatRoomDto("chat-active-bgm", activeBubble, ChatRoomStatus.ACTIVE, "me", false,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.FOX)),
+                    activeBubble.createdAt(), null, "https://youtu.be/active1");
+            var endedBubble = new BubbleDto("ended-bgm", "종료된 방", BubbleCategory.DAILY, BubbleMethod.TOGETHER,
+                    4, 1, false, BubbleStatus.EXPIRED, 0, "2026-11-22T00:00:00", "2026-11-22T00:30:00");
+            var endedChat = new ChatRoomDto("chat-ended-bgm", endedBubble, ChatRoomStatus.ENDED, "me", true,
+                    List.of(new ChatParticipantDto("me", "테스터", ProfileCharacter.FOX)),
+                    endedBubble.createdAt(), "2026-11-22T00:20:00", "https://youtu.be/old1");
+            dispatcher.dispatch(new MessageEnvelope(MY_CHAT_ROOM_LIST, "list",
+                    codec.toPayload(List.of(activeChat, endedChat))));
+
+            view.enterRoom(data.session().room("active-bgm").view);
+            assertEquals("https://youtu.be/active1", fakePlayer.activeUrl);
+            findButton(view, "홈으로").doClick();
+            assertEquals("https://youtu.be/active1", fakePlayer.activeUrl);
+
+            view.enterRoom(data.session().room("ended-bgm").view);
+            assertNull(fakePlayer.activeUrl);
+            assertEquals(1, fakePlayer.stopCount);
+            live.close();
+        });
+    }
+
+    @Test
+    void authenticateReturnsFalseOnClientValidationFailure() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var live = new LiveSession(sent::add);
+        var data = new UiData(live::send);
+        SwingUtilities.invokeAndWait(() -> {
+            new ApplicationView(data, live);
+            live.connected();
+            assertFalse(live.authenticate(true, "bad", "Password1!", "테스터"));
+            assertTrue(sent.isEmpty());
+            live.close();
+        });
+    }
+
+    @Test
+    void rejectedChatRequestPermanentlyDisablesRetryAndBlocksPublicJoin() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var application = new AtomicReference<ApplicationView>();
+        var privateBubble = new BubbleDto("priv", "비밀 고민", BubbleCategory.DAILY, BubbleMethod.TOGETHER,
+                4, 1, false, BubbleStatus.ALIVE, 0, "2026-11-23T00:00:00", "2099-01-01T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            application.set(new ApplicationView(data, live));
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+            dispatcher.dispatch(new MessageEnvelope(INITIAL_STATE, "init",
+                    codec.toPayload(new InitialStateDto(List.of(privateBubble), 1))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton bubbleBtn = findButton(application.get(), "비밀 고민");
+            assertNotNull(bubbleBtn);
+            bubbleBtn.doClick();
+            var room = data.session().room("priv");
+            data.session().request(room);
+            dispatcher.dispatch(new MessageEnvelope(CHAT_REJECTED, null, codec.toPayload(
+                    new ChatRequestDto("req-1", "priv", ChatRequestStatus.REJECTED,
+                            "테스터", ChatRequestRole.REQUESTER, null))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton rejectedBtn = findButton(application.get(), "참여 요청 거절됨");
+            assertNotNull(rejectedBtn);
+            assertFalse(rejectedBtn.isEnabled());
+            assertTrue(containsLabel(application.get(), "참여 요청이 거절되어 다시 참여할 수 없어요."));
+            var openedBubble = new BubbleDto("priv", "비밀 고민", BubbleCategory.DAILY, BubbleMethod.TOGETHER,
+                    4, 1, true, BubbleStatus.ALIVE, 0, "2026-11-23T00:00:00", "2099-01-01T00:00:00");
+            dispatcher.dispatch(new MessageEnvelope(BUBBLE_UPDATED, null, codec.toPayload(openedBubble)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(data.session().canOpen(data.session().room("priv")));
+            JButton rejectedBtn = findButton(application.get(), "참여 요청 거절됨");
+            assertNotNull(rejectedBtn);
+            assertFalse(rejectedBtn.isEnabled());
+            live.close();
+        });
+    }
+
+    @Test
+    void chatRequestNotAllowedErrorMarksBubbleRejected() throws Exception {
+        var sent = new ArrayList<MessageEnvelope>();
+        var codec = new JsonCodec();
+        var dispatcher = new ClientMessageDispatcher();
+        var live = new LiveSession(sent::add);
+        live.registerHandlers(dispatcher);
+        var data = new UiData(live::send);
+        var privateBubble = new BubbleDto("priv", "비밀 고민", BubbleCategory.DAILY, BubbleMethod.TOGETHER,
+                4, 1, false, BubbleStatus.ALIVE, 0, "2026-11-23T00:00:00", "2099-01-01T00:00:00");
+
+        SwingUtilities.invokeAndWait(() -> {
+            new ApplicationView(data, live);
+            live.connected();
+            live.authenticate(false, "tester123", "password", "");
+            String loginId = sent.getLast().requestId();
+            var user = new UserDto("user-1", "tester123", "테스터", ProfileCharacter.BUNNY, "2026-11-23T00:00:00");
+            dispatcher.dispatch(new MessageEnvelope(LOGIN_RESULT, loginId, codec.toPayload(new LoginResponse(user))));
+            dispatcher.dispatch(new MessageEnvelope(INITIAL_STATE, "init",
+                    codec.toPayload(new InitialStateDto(List.of(privateBubble), 1))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var room = data.session().room("priv");
+            data.session().request(room);
+            var reqMsg = sent.getLast();
+            assertEquals(CHAT_REQUEST, reqMsg.type());
+            dispatcher.dispatch(new MessageEnvelope(ERROR, reqMsg.requestId(),
+                    codec.toPayload(new ExceptionResponse("CHAT_REQUEST_005", "참여 요청을 보낼 수 없습니다."))));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var room = data.session().room("priv");
+            assertTrue(data.session().isRequestRejected(room));
+            assertThrows(IllegalStateException.class, () -> data.session().request(room));
+            live.close();
         });
     }
 

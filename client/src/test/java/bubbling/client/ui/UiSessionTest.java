@@ -1,5 +1,7 @@
 package bubbling.client.ui;
 
+import bubbling.client.ui.drawing.BubbleArt;
+import bubbling.client.ui.model.RoomView;
 import bubbling.client.ui.model.UiSession;
 import bubbling.common.dto.bubble.BubbleDto;
 import bubbling.common.dto.bubble.BubbleRemovedEvent;
@@ -23,7 +25,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -64,6 +68,26 @@ class UiSessionTest {
         session.resetLiveState();
         var afterReset = session.applyBubble(ServerRoomFixtures.bubble("first", "방", BubbleCategory.DAILY, "2099-01-01T00:00:00"));
         assertFalse(session.isRequestRejected(afterReset));
+    }
+
+    @Test
+    void assignsDistinctTintPerBubbleCategoryAndUpdatesOnCategoryChange() {
+        assertTrue(BubbleArt.paletteCount() >= BubbleCategory.values().length);
+        Set<Integer> tints = new HashSet<>();
+        for (BubbleCategory category : BubbleCategory.values()) {
+            var a = session.applyBubble(ServerRoomFixtures.bubble("a-" + category.name(), "방A", category, "2099-01-01T00:00:00"));
+            var b = session.applyBubble(ServerRoomFixtures.bubble("b-" + category.name(), "방B", category, "2099-01-01T00:00:00"));
+            assertEquals(RoomView.tintFor(category), a.view.tint());
+            assertEquals(a.view.tint(), b.view.tint());
+            assertTrue(a.view.tint() >= 0 && a.view.tint() < BubbleArt.paletteCount());
+            tints.add(a.view.tint());
+        }
+        assertEquals(BubbleCategory.values().length, tints.size());
+
+        var room = session.applyBubble(ServerRoomFixtures.bubble("changing", "변경", BubbleCategory.DAILY, "2099-01-01T00:00:00"));
+        assertEquals(RoomView.tintFor(BubbleCategory.DAILY), room.view.tint());
+        session.applyBubble(ServerRoomFixtures.bubble("changing", "변경", BubbleCategory.LOVE, "2099-01-01T00:00:00"));
+        assertEquals(RoomView.tintFor(BubbleCategory.LOVE), room.view.tint());
     }
 
     @Test
