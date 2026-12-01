@@ -12,7 +12,7 @@ public final class AuthScreen extends JPanel {
 
     @FunctionalInterface
     public interface Submit {
-        void accept(String loginId, String password, String nickname);
+        boolean accept(String loginId, String password, String nickname);
     }
 
     private final JPanel card = card(Color.WHITE, 52);
@@ -40,9 +40,10 @@ public final class AuthScreen extends JPanel {
         }
         submit = pending(signup ? "가입 완료" : "로그인");
         submit.addActionListener(event -> submit(action, password, confirmation, nickname));
+        loginId.addActionListener(event -> password.requestFocusInWindow());
         if (signup) {
             password.addActionListener(event -> confirmation.requestFocusInWindow());
-            confirmation.addActionListener(event -> submit.doClick());
+            confirmation.addActionListener(event -> nickname.requestFocusInWindow());
             nickname.addActionListener(event -> submit.doClick());
         } else {
             password.addActionListener(event -> submit.doClick());
@@ -72,9 +73,10 @@ public final class AuthScreen extends JPanel {
                 confirmation.selectAll();
                 return;
             }
-            action.accept(loginId.getText(), new String(entered), nickname.getText());
-            password.setText("");
-            if (confirmation != null) confirmation.setText("");
+            if (action.accept(loginId.getText(), new String(entered), nickname.getText())) {
+                password.setText("");
+                if (confirmation != null) confirmation.setText("");
+            }
         } finally {
             Arrays.fill(entered, '\0');
             if (repeated != null) Arrays.fill(repeated, '\0');

@@ -349,25 +349,25 @@ public final class LiveSession {
         finishAuthentication(detail);
     }
 
-    public void authenticate(boolean signup, String loginId, String password, String nickname) {
-        if (!connected || authId != null || user != null) return;
+    public boolean authenticate(boolean signup, String loginId, String password, String nickname) {
+        if (!connected || authId != null || user != null) return false;
         if (loginId.isBlank() || password.isEmpty()) {
             view.authentication(true, "아이디와 비밀번호를 입력해 주세요.");
-            return;
+            return false;
         }
         if (signup) {
             nickname = nickname.strip();
             if (!loginId.matches(LOGIN_ID_FORMAT)) {
                 view.authentication(true, "아이디는 영문으로 시작하고 영문과 숫자 8~32자로 입력해 주세요.");
-                return;
+                return false;
             }
             if (!password.matches(PASSWORD_FORMAT)) {
                 view.authentication(true, "비밀번호 8~64자에 영문·숫자·특수문자를 포함해 주세요.");
-                return;
+                return false;
             }
             if (nickname.length() < 2 || nickname.length() > 32 || !nickname.matches(NICKNAME_FORMAT)) {
                 view.authentication(true, "닉네임은 한글·영문·숫자 2~32자로 입력해 주세요.");
-                return;
+                return false;
             }
         }
         authId = UUID.randomUUID().toString();
@@ -377,6 +377,7 @@ public final class LiveSession {
         transmit(signup ? REGISTER : LOGIN, authId, signup
                 ? new RegisterRequest(loginId, password, nickname)
                 : new LoginRequest(loginId, password));
+        return true;
     }
 
     private boolean authMatches(MessageEnvelope message) {
