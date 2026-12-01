@@ -3,6 +3,7 @@ package bubbling.client.ui.screen;
 import bubbling.client.ui.model.*;
 import bubbling.client.ui.dialog.*;
 import bubbling.client.ui.drawing.*;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.enums.ChatRequestStatus;
 import javax.swing.*;
 import java.awt.*;
@@ -57,15 +58,13 @@ public final class HomeScreen extends JPanel {
         detail.setVisible(false);
         add(detail, BorderLayout.EAST);
         timer = new javax.swing.Timer(REFRESH_INTERVAL_MS, e -> refresh());
-        addHierarchyListener(e -> {
-            if (isShowing()) {
-                refresh();
-                timer.start();
-                motion.start();
-            } else {
-                timer.stop();
-                motion.stop();
-            }
+        bindVisibilityLifecycle(this, () -> {
+            refresh();
+            timer.start();
+            motion.start();
+        }, () -> {
+            timer.stop();
+            motion.stop();
         });
         addComponentListener(new java.awt.event.ComponentAdapter() {
             public void componentResized(java.awt.event.ComponentEvent e) {
@@ -187,7 +186,7 @@ public final class HomeScreen extends JPanel {
                 : request != null && request.status == ChatRequestStatus.PENDING ? "참여 요청 대기 중"
                 : r.view.privateRoom() && !r.view.owner() ? "참여 요청하기"
                 : "대화 참여하기";
-        JButton join = button(text, true, () -> UiErrors.perform(this, () -> {
+        JButton join = UiButtons.gradient(text, () -> UiErrors.perform(this, () -> {
             if (!r.joined && !r.ended && r.view.privateRoom() && !r.view.owner()) {
                 session.request(r);
             } else {
@@ -198,7 +197,6 @@ public final class HomeScreen extends JPanel {
         boolean entryEnabled = r.joined || r.ended || !session.hidden(r) && !rejected
                 && (request == null || request.status != ChatRequestStatus.PENDING);
         join.setEnabled(entryEnabled);
-        join.putClientProperty("gradient", true);
         RoomDetailPanel.addAction(p, join, true, 14);
         if (rejected) {
             append(p, label("참여 요청이 거절되어 다시 참여할 수 없어요.", 11, MUTED), 12);

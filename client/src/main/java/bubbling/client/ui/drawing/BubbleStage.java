@@ -1,5 +1,7 @@
 package bubbling.client.ui.drawing;
 
+import bubbling.client.ui.style.UiButtons;
+
 import javax.swing.*;
 import java.awt.*;
 import static bubbling.client.ui.style.Styles.*;
@@ -27,14 +29,10 @@ public final class BubbleStage extends JPanel {
         headline.setFont(bubbling.client.ui.style.UiFonts.body(16, 600));
         append(heading, headline, 4);
         append(heading, label("마음이 가는 비눗방울을 눌러 이야기를 나눠보세요", 12, SUBTITLE_INK), 0);
-        requests = button("참여 요청 관리", false, manage);
-        requests.putClientProperty("flat", true);
-        requests.putClientProperty("soft", true);
-        requests.setBackground(SOFT);
+        requests = UiButtons.softFlat("참여 요청 관리", SOFT, PURPLE, null, manage);
         requests.setFont(font(12, false));
         requests.setBorder(BorderFactory.createEmptyBorder(10, 18, 10, 18));
-        create = button("고민 띄우기", true, write);
-        create.putClientProperty("floating", true);
+        create = UiButtons.floating("고민 띄우기", write);
         create.setFont(font(14, true));
         create.setIcon(penIcon());
         create.setIconTextGap(9);

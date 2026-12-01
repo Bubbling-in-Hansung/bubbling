@@ -3,11 +3,10 @@ package bubbling.client.ui.screen;
 import bubbling.client.ui.model.*;
 import bubbling.client.ui.dialog.ActionDialog;
 import bubbling.client.ui.dialog.UiErrors;
+import bubbling.client.ui.style.TabStrip;
 import javax.swing.*;
 import java.awt.*;
 import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import static bubbling.client.ui.style.Styles.*;
@@ -40,8 +39,7 @@ public final class ConversationListScreen extends JPanel {
     private final Consumer<RoomView> enter;
     private final Function<UiSession.Room, String> notificationDescription;
     private final JPanel rows = column();
-    private final JPanel tabs = panel(new FlowLayout(FlowLayout.RIGHT));
-    private final Map<Filter, JButton> filterButtons = new EnumMap<>(Filter.class);
+    private final TabStrip<Filter> filterTabs;
     private final javax.swing.Timer expiryTimer;
     private Filter filter = Filter.ACTIVE;
     private String expirySignature = "";
@@ -71,13 +69,12 @@ public final class ConversationListScreen extends JPanel {
         pad(content, 32);
         JPanel heading = panel(new BorderLayout());
         heading.add(title("나의 대화", 22));
+        filterTabs = TabStrip.buttonTabs(FlowLayout.RIGHT, 5, 5, this::selectFilter);
         for (Filter value : Filter.values()) {
-            JButton tab = button(value.label, false, () -> selectFilter(value));
-            tab.setSelected(value == filter);
-            filterButtons.put(value, tab);
-            tabs.add(tab);
+            filterTabs.add(value, value.label);
         }
-        heading.add(tabs, BorderLayout.EAST);
+        filterTabs.select(filter);
+        heading.add(filterTabs.panel(), BorderLayout.EAST);
         append(content, heading, 22);
         append(content, rows, 0);
         add(scroll(content));
@@ -86,14 +83,10 @@ public final class ConversationListScreen extends JPanel {
                 refresh();
             }
         });
-        addHierarchyListener(e -> {
-            if (isShowing()) {
-                refresh();
-                expiryTimer.start();
-            } else {
-                expiryTimer.stop();
-            }
-        });
+        bindVisibilityLifecycle(this, () -> {
+            refresh();
+            expiryTimer.start();
+        }, expiryTimer::stop);
         refresh();
     }
 
@@ -103,8 +96,7 @@ public final class ConversationListScreen extends JPanel {
 
     private void selectFilter(Filter next) {
         filter = next;
-        filterButtons.forEach((key, button) -> button.setSelected(key == next));
-        tabs.repaint();
+        filterTabs.select(next);
         refresh();
     }
 
@@ -144,7 +136,7 @@ public final class ConversationListScreen extends JPanel {
             statusRow.add(ownerBadge());
             statusRow.add(Box.createHorizontalStrut(6));
         }
-        String statusText = r.ended ? "종료됨" : session.expired(r) ? "진행 중 (만료됨)" : "진행 중";
+        String statusText = UiFormats.roomStatus(r.ended, session.expired(r));
         statusRow.add(label(statusText
                 + (r.view.category() == null ? "" : " · " + r.view.category()), 11, PURPLE));
         statusRow.add(Box.createHorizontalGlue());
@@ -210,20 +202,7 @@ public final class ConversationListScreen extends JPanel {
     }
 
     private static JLabel ownerBadge() {
-        JLabel badge = new JLabel("내 비눗방울", SwingConstants.CENTER) {
-            @Override
-            protected void paintComponent(Graphics source) {
-                Graphics2D g = graphics(source);
-                g.setColor(PURPLE);
-                g.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
-                g.dispose();
-                super.paintComponent(source);
-            }
-        };
-        badge.setFont(font(9, true));
-        badge.setForeground(Color.WHITE);
-        badge.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
-        return badge;
+        return pillBadge("내 비눗방울", PURPLE, Color.WHITE, 9, true, 12, new Insets(2, 7, 2, 7));
     }
 
     @Override

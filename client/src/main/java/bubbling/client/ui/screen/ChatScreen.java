@@ -9,6 +9,7 @@ import bubbling.client.ui.drawing.RoomScene;
 import bubbling.client.ui.drawing.MessageBubble;
 import bubbling.client.ui.drawing.TypingBubble;
 import bubbling.client.ui.model.*;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.client.ui.style.UiFonts;
 import bubbling.common.dto.chat.ChatParticipantDto;
 import bubbling.common.dto.chat.ChatPositionDto;
@@ -80,14 +81,13 @@ public final class ChatScreen extends JPanel {
         header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, HEADER_LINE),
                 BorderFactory.createEmptyBorder(12, 18, 4, 18)));
         header.setPreferredSize(new Dimension(0, 70));
-        JButton backButton = button("홈으로", false, () -> {
+        JButton backButton = UiButtons.flat("홈으로", () -> {
             stopLocalTyping(true);
             scene.resetOwnPosition();
             back.run();
         });
         backButton.setIcon(icon("chevron-left"));
         backButton.setFont(font(13, true));
-        backButton.putClientProperty("flat", true);
         JPanel backSlot = panel(new GridBagLayout());
         GridBagConstraints backConstraints = new GridBagConstraints();
         backConstraints.anchor = GridBagConstraints.WEST;
@@ -313,15 +313,13 @@ public final class ChatScreen extends JPanel {
             edit.setEnabled(canEditBubble());
             refreshReaction();
         });
-        addHierarchyListener(e -> {
-            if (isShowing()) {
-                timer.start();
-                activityTimer.start();
-            } else {
-                stopLocalTyping(true);
-                timer.stop();
-                activityTimer.stop();
-            }
+        bindVisibilityLifecycle(this, () -> {
+            timer.start();
+            activityTimer.start();
+        }, () -> {
+            stopLocalTyping(true);
+            timer.stop();
+            activityTimer.stop();
         });
         refresh();
     }
