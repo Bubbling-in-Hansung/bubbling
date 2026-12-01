@@ -2,12 +2,18 @@ package bubbling.client.ui.style;
 
 import com.formdev.flatlaf.ui.FlatPasswordFieldUI;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.text.Element;
 import javax.swing.text.PasswordView;
 import javax.swing.text.View;
 import java.awt.*;
 import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /** CSS tokens and native Swing controls; no HTML renderer. */
 public final class Styles {
@@ -18,7 +24,10 @@ public final class Styles {
     private static final Color DISABLED_FILL = color("e8e5ed"), CATEGORY_HOVER_BG = color("eee9ff"),
             TRANSPARENT = new Color(0, 0, 0, 0), GRADIENT_START = color("8254f6"), GRADIENT_END = color("6740dc"),
             CLOSE_BG = color("f6f4f9"), CLOSE_INK = color("9e99aa"), CATEGORY_ACTIVE_INK = color("6540d8"),
-            CATEGORY_IDLE_INK = color("777388"), HEART_DISABLED = color("c98797"), INACTIVE_BG = color("f1eef5");
+            CATEGORY_IDLE_INK = color("777388"), HEART_DISABLED = color("c98797"), INACTIVE_BG = color("f1eef5"),
+            REFRESH_HOVER_BG = color("e8e0ff");
+    private static final int REFRESH_FLASH_MS = 130;
+    private static List<Image> cachedAppIcons;
     private Styles() {
     }
 
@@ -132,6 +141,66 @@ public final class Styles {
         b.setMargin(new Insets(8, 12, 8, 12));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.addActionListener(e -> action.run());
+        return b;
+    }
+
+    public static JButton refreshButton(Runnable action) {
+        JButton b = new JButton("새로고침") {
+            private final Timer flashTimer = new Timer(REFRESH_FLASH_MS, event -> {
+                putClientProperty("refreshFlashing", Boolean.FALSE);
+                repaint();
+            });
+
+            {
+                flashTimer.setRepeats(false);
+            }
+
+            @Override
+            protected void paintComponent(Graphics source) {
+                Graphics2D g = graphics(source);
+                boolean flashing = Boolean.TRUE.equals(getClientProperty("refreshFlashing"));
+                boolean pressed = getModel().isArmed() && getModel().isPressed();
+                Color fill = (!flashing && !pressed && getModel().isRollover())
+                        ? REFRESH_HOVER_BG : Color.WHITE;
+                g.setColor(fill);
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 20, 20);
+                g.setColor(LINE);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+                g.dispose();
+                super.paintComponent(source);
+            }
+
+            @Override
+            public void removeNotify() {
+                flashTimer.stop();
+                putClientProperty("refreshFlashing", Boolean.FALSE);
+                super.removeNotify();
+            }
+
+            void triggerFlash() {
+                putClientProperty("refreshFlashing", Boolean.TRUE);
+                flashTimer.restart();
+                repaint();
+            }
+        };
+        b.setContentAreaFilled(false);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        b.setFocusable(false);
+        b.setFont(font(11, true));
+        b.setForeground(PURPLE);
+        b.setMargin(new Insets(6, 12, 6, 12));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.getAccessibleContext().setAccessibleName("새로고침");
+        b.addActionListener(e -> {
+            try {
+                b.getClass().getDeclaredMethod("triggerFlash").invoke(b);
+            } catch (ReflectiveOperationException ignored) {
+                b.putClientProperty("refreshFlashing", Boolean.TRUE);
+                b.repaint();
+            }
+            action.run();
+        });
         return b;
     }
 
@@ -449,5 +518,49 @@ public final class Styles {
         paintBubblesMark(g, x, y, 1.45);
         g.setFont(UiFonts.logo(size));
         g.drawString("Bubbling", x + 41, y + 24);
+    }
+
+    public static synchronized List<Image> appIcons() {
+        if (cachedAppIcons != null) {
+            return cachedAppIcons;
+        }
+        BufferedImage base = loadLogoImage();
+        int[] sizes = {16, 32, 48, 64, 128, 256};
+        List<Image> icons = new ArrayList<>(sizes.length);
+        for (int size : sizes) {
+            if (base.getWidth() == size && base.getHeight() == size) {
+                icons.add(base);
+                continue;
+            }
+            BufferedImage scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = scaled.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.drawImage(base, 0, 0, size, size, null);
+            g.dispose();
+            icons.add(scaled);
+        }
+        cachedAppIcons = List.copyOf(icons);
+        return cachedAppIcons;
+    }
+
+    private static BufferedImage loadLogoImage() {
+        try (InputStream stream = Styles.class.getResourceAsStream("/images/logo.png")) {
+            if (stream != null) {
+                BufferedImage loaded = ImageIO.read(stream);
+                if (loaded != null) {
+                    return loaded;
+                }
+            }
+        } catch (IOException ignored) {
+            // Fall back to procedural 3-bubble rendering when resource loading fails.
+        }
+        BufferedImage fallback = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = graphics(fallback.createGraphics());
+        g.setColor(PURPLE);
+        paintBubblesMark(g, 22, 22, 10.6);
+        g.dispose();
+        return fallback;
     }
 }

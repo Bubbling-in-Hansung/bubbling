@@ -8,6 +8,7 @@ import bubbling.common.dto.bubble.BubbleRemovedEvent;
 import bubbling.common.dto.chat.*;
 import bubbling.common.dto.game.GameRankingData;
 import bubbling.common.dto.game.GameRankingResponse;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.dto.system.InitialStateDto;
 import bubbling.common.dto.user.UserDto;
 import bubbling.common.enums.BubbleStatus;
@@ -122,7 +123,9 @@ public final class UiSession {
     private final Map<String, Instant> retry = new HashMap<>();
     private final Set<String> rejected = new HashSet<>();
     private final Set<String> ownedBubbles = new HashSet<>();
+    private final List<BubbleDto> myBubbles = new ArrayList<>();
     private final EnumMap<GameType, Integer> bestScores = new EnumMap<>(GameType.class);
+    private final EnumMap<GameType, MyGameHistoryResponse> myGameStatistics = new EnumMap<>(GameType.class);
     private String currentUserId;
     private String recent;
     private int character;
@@ -231,6 +234,26 @@ public final class UiSession {
                     request.status = ChatRequestStatus.CANCELLED;
                 }
             }
+            for (int i = 0; i < myBubbles.size(); i++) {
+                BubbleDto existing = myBubbles.get(i);
+                if (event.bubbleId().equals(existing.bubbleId())) {
+                    myBubbles.set(i, new BubbleDto(
+                            existing.bubbleId(),
+                            existing.title(),
+                            existing.category(),
+                            existing.method(),
+                            existing.maxMemberCnt(),
+                            existing.currentMemberCnt(),
+                            existing.isOpen(),
+                            BubbleStatus.EXPIRED,
+                            existing.reactionCount(),
+                            existing.createdAt(),
+                            existing.expiresAt()));
+                }
+            }
+        }
+        if (event.status() == BubbleStatus.DELETED) {
+            myBubbles.removeIf(b -> event.bubbleId().equals(b.bubbleId()));
         }
         Room room = rooms.get(event.bubbleId());
         if (room == null) return;
@@ -391,10 +414,12 @@ public final class UiSession {
     public void resetLiveState() {
         rooms.clear();
         ownedBubbles.clear();
+        myBubbles.clear();
         requests.clear();
         rejected.clear();
         retry.clear();
         bestScores.clear();
+        myGameStatistics.clear();
         currentUserId = null;
         recent = null;
         character = 0;
@@ -710,5 +735,48 @@ public final class UiSession {
 
     public void requestGameRanking(GameRankingType rankingType, GameType gameType, int limit) {
         liveRequests.requestGameRanking(rankingType, gameType, limit);
+    }
+
+    public void applyMyBubbles(BubbleDto[] bubbles) {
+        myBubbles.clear();
+        if (bubbles == null) {
+            return;
+        }
+        for (BubbleDto bubble : bubbles) {
+            if (bubble != null && bubble.bubbleId() != null) {
+                myBubbles.add(bubble);
+                ownedBubbles.add(bubble.bubbleId());
+            }
+        }
+    }
+
+    public List<BubbleDto> myBubbles() {
+        return List.copyOf(myBubbles);
+    }
+
+    public List<Room> participatedOtherRooms() {
+        return rooms.values().stream()
+                .filter(room -> room.listed && !room.view.owner())
+                .toList();
+    }
+
+    public void applyMyGameStatistics(MyGameHistoryResponse response) {
+        if (response == null || response.gameType() == null) {
+            return;
+        }
+        myGameStatistics.put(response.gameType(), response);
+        bestScores.merge(response.gameType(), Math.max(0, response.maxScore()), Math::max);
+    }
+
+    public MyGameHistoryResponse myGameStatistics(GameType gameType) {
+        return gameType == null ? null : myGameStatistics.get(gameType);
+    }
+
+    public void requestMyBubbles() {
+        liveRequests.requestMyBubbles();
+    }
+
+    public void requestMyGameStatistics(GameType gameType) {
+        liveRequests.requestMyGameStatistics(gameType);
     }
 }

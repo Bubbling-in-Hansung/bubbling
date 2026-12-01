@@ -25,6 +25,8 @@ import bubbling.common.dto.chat.ChatRoomDto;
 import bubbling.common.dto.chat.ChatTypingDto;
 import bubbling.common.dto.game.GameRankingRequest;
 import bubbling.common.dto.game.GameRankingResponse;
+import bubbling.common.dto.game.MyGameHistoryRequest;
+import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.dto.system.ExceptionResponse;
 import bubbling.common.dto.system.InitialStateDto;
 import bubbling.common.dto.system.OnlineStatusDto;
@@ -184,6 +186,10 @@ public final class LiveSession {
             view.refreshLiveState();
             refreshRooms();
         });
+        onAuthenticated(dispatcher, MY_BUBBLE_LIST, BubbleDto[].class, bubbles -> {
+            state.applyMyBubbles(bubbles);
+            view.refreshLiveState();
+        });
     }
 
     private void registerChatHandlers(ClientMessageDispatcher dispatcher) {
@@ -275,6 +281,10 @@ public final class LiveSession {
             }
             state.applyGameRanking(gameType, response);
             view.gameRankingLoaded(gameType, response);
+        });
+        onAuthenticated(dispatcher, MY_GAME_STATISTICS, MyGameHistoryResponse.class, response -> {
+            state.applyMyGameStatistics(response);
+            view.myGameStatisticsLoaded(response);
         });
     }
 
@@ -397,6 +407,24 @@ public final class LiveSession {
 
     public void requestChatRooms() {
         send(MY_CHAT_ROOM_LIST_REQUEST, null);
+    }
+
+    public void requestMyBubbles() {
+        send(MY_BUBBLE_LIST_REQUEST, null);
+    }
+
+    public void requestMyGameStatistics(GameType gameType) {
+        if (gameType != null) {
+            send(MY_GAME_STATISTICS_REQUEST, new MyGameHistoryRequest(gameType));
+        }
+    }
+
+    public void requestProfileData() {
+        requestAccount();
+        requestMyBubbles();
+        requestChatRooms();
+        requestMyGameStatistics(GameType.DINOSAUR_RUN);
+        requestMyGameStatistics(GameType.CATCH_FAVORITE);
     }
 
     public void updateProfile(ProfileCharacter profile) {

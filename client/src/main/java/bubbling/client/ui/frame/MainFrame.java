@@ -13,6 +13,7 @@ public class MainFrame extends JFrame {
         bubbling.client.ui.style.Styles.install();
         this.cc = cc;
         setTitle("Bubbling");
+        setIconImages(bubbling.client.ui.style.Styles.appIcons());
         setSize(cc.getWidth(), cc.getHeight());
         setMinimumSize(new Dimension(cc.getMinWidth(), cc.getMinHeight()));
         setLocationRelativeTo(null);

@@ -86,9 +86,14 @@ public final class GameLobbyPanel extends JPanel {
         setBackground(BG);
         pad(this, 26);
 
-        JPanel header = column();
-        append(header, title("미니 게임", 22), 4);
-        append(header, label("플레이할 게임을 고른 뒤 시작하거나 게임 방법·랭킹을 확인해 보세요.", 12, SUBTLE), 0);
+        JPanel header = panel(new BorderLayout(12, 0));
+        JPanel headerCopy = column();
+        append(headerCopy, title("미니 게임", 22), 4);
+        append(headerCopy, label("플레이할 게임을 고른 뒤 시작하거나 게임 방법·랭킹을 확인해 보세요.", 12, SUBTLE), 0);
+        header.add(headerCopy, BorderLayout.CENTER);
+        JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        topActions.add(GameView.exitButton(onCloseWindow));
+        header.add(topActions, BorderLayout.EAST);
         GameFrame.installDragHandle(header);
         add(header, BorderLayout.NORTH);
 
@@ -105,19 +110,14 @@ public final class GameLobbyPanel extends JPanel {
         footer.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 
         JPanel leftActions = panel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        JButton guideButton = button("게임 방법", false, () -> this.onShowGuide.accept(selectedGame));
         JButton rankingButton = button("랭킹 확인", false, () -> this.onShowRanking.accept(selectedGame));
-        leftActions.add(guideButton);
         leftActions.add(rankingButton);
 
         JPanel rightActions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        JButton startButton = button("게임 시작", true, () -> this.onStartGame.accept(selectedGame));
+        JButton startButton = button("선택한 게임 시작", true, () -> this.onStartGame.accept(selectedGame));
         startButton.putClientProperty("gradient", true);
-        startButton.setPreferredSize(new Dimension(136, 42));
-        JButton exitButton = GameView.exitButton(onCloseWindow);
-        exitButton.setPreferredSize(new Dimension(108, 42));
+        startButton.setPreferredSize(new Dimension(164, 42));
         rightActions.add(startButton);
-        rightActions.add(exitButton);
 
         footer.add(leftActions, BorderLayout.WEST);
         footer.add(rightActions, BorderLayout.EAST);
@@ -192,8 +192,7 @@ public final class GameLobbyPanel extends JPanel {
         controls.setAlignmentX(Component.LEFT_ALIGNMENT);
         card.body.add(controls);
         card.body.add(Box.createVerticalGlue());
-        dinoBestLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.body.add(dinoBestLabel);
+        card.body.add(createCardBottomRow(dinoBestLabel, GameType.DINOSAUR_RUN, "공룡 달리기 게임 방법"));
         return card;
     }
 
@@ -233,9 +232,24 @@ public final class GameLobbyPanel extends JPanel {
         card.body.add(picker);
         card.body.add(Box.createVerticalStrut(10));
         card.body.add(Box.createVerticalGlue());
-        catchBestLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.body.add(catchBestLabel);
+        card.body.add(createCardBottomRow(catchBestLabel, GameType.CATCH_FAVORITE, "좋아하는 아이템 잡기 게임 방법"));
         return card;
+    }
+
+    private JPanel createCardBottomRow(JLabel bestLabel, GameType gameType, String guideAccessibleName) {
+        JPanel bottomRow = panel(new BorderLayout(8, 0));
+        bottomRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bottomRow.add(bestLabel, BorderLayout.WEST);
+        JButton guideButton = button("게임 방법", false, () -> {
+            selectGame(gameType);
+            this.onShowGuide.accept(gameType);
+        });
+        guideButton.setFont(font(10, true));
+        guideButton.setMargin(new Insets(5, 12, 5, 12));
+        guideButton.getAccessibleContext().setAccessibleName(guideAccessibleName);
+        bottomRow.add(guideButton, BorderLayout.EAST);
+        bottomRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, bottomRow.getPreferredSize().height));
+        return bottomRow;
     }
 
     private static final class GameCard extends JPanel {
