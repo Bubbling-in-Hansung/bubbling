@@ -17,6 +17,8 @@ import bubbling.client.ui.game.GameFrame;
 import bubbling.client.ui.game.GameView;
 import bubbling.client.ui.screen.*;
 import bubbling.client.ui.drawing.CharacterArt;
+import bubbling.client.ui.style.TabStrip;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.client.ui.style.UiFonts;
 import static bubbling.client.ui.model.UiPages.*;
 import javax.swing.*;
@@ -119,20 +121,13 @@ public final class ApplicationView extends JPanel {
         };
         brand.setPreferredSize(new Dimension(206, 62));
         header.add(brand, BorderLayout.WEST);
-        JPanel tabs = panel(new FlowLayout(FlowLayout.CENTER, 7, 13));
-        for (String name : java.util.stream.Stream.concat(java.util.stream.Stream.of("전체"), java.util.Arrays.stream(bubbling.common.enums.BubbleCategory.values()).map(bubbling.common.enums.BubbleCategory::getLabel)).toArray(String[]::new)) {
-            JButton tab = categoryTab(name, () -> home.filter(name));
-            selectCategoryTab(tab, name.equals("전체"));
-            tab.addActionListener(e -> {
-                for (Component c : tabs.getComponents()) {
-                    if (c instanceof JButton b) {
-                        selectCategoryTab(b, b == tab);
-                    }
-                }
-            });
-            tabs.add(tab);
+        TabStrip<String> categoryTabs = TabStrip.categoryTabs(FlowLayout.CENTER, 7, 13, home::filter);
+        categoryTabs.add("전체", "전체");
+        for (bubbling.common.enums.BubbleCategory category : bubbling.common.enums.BubbleCategory.values()) {
+            categoryTabs.add(category.getLabel(), category.getLabel());
         }
-        JScrollPane categories = new JScrollPane(tabs);
+        categoryTabs.select("전체");
+        JScrollPane categories = new JScrollPane(categoryTabs.panel());
         categories.setBorder(null);
         categories.setOpaque(false);
         categories.getViewport().setOpaque(true);
@@ -193,41 +188,17 @@ public final class ApplicationView extends JPanel {
         sidebar.setPreferredSize(new Dimension(86, 0));
         JPanel top = column();
         top.setBorder(BorderFactory.createEmptyBorder(20, 7, 0, 7));
-        homeButton = button("홈", false, () -> showPage(HOME));
-        homeButton.setIcon(sidebarIcon(HOME, () -> unreadIncomingRequests));
-        homeButton.setMargin(new Insets(0, 0, 0, 0));
-        homeButton.setVerticalTextPosition(SwingConstants.BOTTOM);
-        homeButton.setHorizontalTextPosition(SwingConstants.CENTER);
-        homeButton.setFont(font(9, false));
-        homeButton.putClientProperty("flat", true);
+        homeButton = sidebarNavButton("홈", sidebarIcon(HOME, () -> unreadIncomingRequests),
+                false, () -> showPage(HOME));
         homeButton.setSelected(true);
-        homeButton.setPreferredSize(new Dimension(58, 56));
-        homeButton.setMaximumSize(new Dimension(58, 56));
-        homeButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         top.add(homeButton);
         top.add(Box.createVerticalStrut(10));
-        chatButton = button("채팅", false, () -> showPage(CONVERSATIONS));
-        chatButton.setIcon(sidebarIcon(CHAT, this::chatBadgeCount));
-        chatButton.setVerticalTextPosition(SwingConstants.BOTTOM);
-        chatButton.setHorizontalTextPosition(SwingConstants.CENTER);
-        chatButton.putClientProperty("flat", true);
-        chatButton.setMargin(new Insets(0, 0, 0, 0));
-        chatButton.setFont(UiFonts.body(9, 700));
-        chatButton.setPreferredSize(new Dimension(58, 56));
-        chatButton.setMaximumSize(new Dimension(58, 56));
-        chatButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        chatButton = sidebarNavButton("채팅", sidebarIcon(CHAT, this::chatBadgeCount),
+                true, () -> showPage(CONVERSATIONS));
         top.add(chatButton);
         top.add(Box.createVerticalStrut(10));
-        gameButton = button("게임", false, this::openGameWindow);
-        gameButton.setIcon(sidebarIcon("game", () -> 0));
-        gameButton.setMargin(new Insets(0, 0, 0, 0));
-        gameButton.setVerticalTextPosition(SwingConstants.BOTTOM);
-        gameButton.setHorizontalTextPosition(SwingConstants.CENTER);
-        gameButton.setFont(font(9, false));
-        gameButton.putClientProperty("flat", true);
-        gameButton.setPreferredSize(new Dimension(58, 56));
-        gameButton.setMaximumSize(new Dimension(58, 56));
-        gameButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        gameButton = sidebarNavButton("게임", sidebarIcon("game", () -> 0),
+                false, this::openGameWindow);
         gameButton.getAccessibleContext().setAccessibleName("게임");
         top.add(gameButton);
         sidebar.add(top, BorderLayout.NORTH);
@@ -261,7 +232,6 @@ public final class ApplicationView extends JPanel {
                 g.dispose();
             }
         });
-        profile.putClientProperty("flat", true);
         profile.setMargin(new Insets(0, 0, 0, 0));
         profile.setPreferredSize(new Dimension(40, 40));
         profile.setMaximumSize(new Dimension(40, 40));
@@ -269,9 +239,8 @@ public final class ApplicationView extends JPanel {
         profile.getAccessibleContext().setAccessibleName("마이페이지");
         append(bottom, profile, 8);
         profile.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JButton logout = button("", false, live::logout);
+        JButton logout = UiButtons.flat("", live::logout);
         logout.setIcon(icon("logout"));
-        logout.putClientProperty("flat", true);
         String logoutLabel = "로그아웃";
         logout.setToolTipText(logoutLabel);
         logout.getAccessibleContext().setAccessibleName(logoutLabel);
@@ -279,6 +248,19 @@ public final class ApplicationView extends JPanel {
         logout.setAlignmentX(Component.CENTER_ALIGNMENT);
         sidebar.add(bottom, BorderLayout.SOUTH);
         return sidebar;
+    }
+
+    private static JButton sidebarNavButton(String text, Icon icon, boolean bold, Runnable action) {
+        JButton control = UiButtons.flat(text, action);
+        control.setIcon(icon);
+        control.setMargin(new Insets(0, 0, 0, 0));
+        control.setVerticalTextPosition(SwingConstants.BOTTOM);
+        control.setHorizontalTextPosition(SwingConstants.CENTER);
+        control.setFont(bold ? UiFonts.body(9, 700) : font(9, false));
+        control.setPreferredSize(new Dimension(58, 56));
+        control.setMaximumSize(new Dimension(58, 56));
+        control.setAlignmentX(Component.CENTER_ALIGNMENT);
+        return control;
     }
 
     public void showPage(String page) {
