@@ -148,7 +148,7 @@ public final class GameGuidePanel extends JPanel {
 
             JPanel info = column();
             append(info, title(item.characterName(), 12), 2);
-            JLabel itemLabel = label("좋아함: " + item.itemName(), 11, COPY);
+            JLabel itemLabel = label(item.itemName(), 11, COPY);
             itemLabel.setIcon(item.icon(20));
             itemLabel.setIconTextGap(5);
             append(info, itemLabel, 0);
