@@ -3,6 +3,7 @@ package bubbling.client.ui.game;
 import bubbling.client.ui.drawing.CharacterArt;
 import bubbling.client.ui.model.CharacterChoice;
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.enums.GameType;
 
 import javax.swing.BorderFactory;
@@ -97,20 +98,8 @@ public final class CatchFavoriteGamePanel extends JPanel {
     private final JPanel pickerBar;
     private final JButton restartButton;
     private final PlayBoard board = new PlayBoard();
-    private final JPanel characterBadge = new JPanel() {
-        {
-            setOpaque(false);
-            setPreferredSize(new Dimension(42, 48));
-        }
-
-        @Override
-        protected void paintComponent(Graphics source) {
-            super.paintComponent(source);
-            Graphics2D g = graphics(source);
-            CharacterArt.paint(g, 3, 4, 0.45, selectedCharacter.ordinal());
-            g.dispose();
-        }
-    };
+    private final JPanel characterBadge = CharacterArt.avatarPanel(
+            42, 48, 3, 4, 0.45, () -> selectedCharacter.ordinal());
     private final JPanel targetFooterBadge = new JPanel() {
         {
             setOpaque(false);
@@ -197,18 +186,11 @@ public final class CatchFavoriteGamePanel extends JPanel {
         pickerBar = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         pickerBar.add(label("캐릭터 변경:", 11, SUBTLE));
         for (CharacterChoice choice : CharacterChoice.values()) {
-            FavoriteItem fav = FavoriteItem.forChoice(choice);
-            JButton btn = button(choice.label(), false, () -> {
+            JButton btn = FavoriteItem.characterButton(choice, 16, " · 목표: ", "캐릭터 " + choice.label(), () -> {
                 if (running) return;
                 setCharacter(choice);
                 this.onSelectCharacter.accept(choice);
             });
-            btn.setIcon(fav.icon(16));
-            btn.setHorizontalAlignment(SwingConstants.LEFT);
-            btn.setFont(font(10, true));
-            btn.setMargin(new Insets(4, 8, 4, 8));
-            btn.setToolTipText(choice.label() + " · 목표: " + fav.itemName());
-            btn.getAccessibleContext().setAccessibleName("캐릭터 " + choice.label());
             characterButtons.put(choice, btn);
             pickerBar.add(btn);
         }
@@ -221,22 +203,15 @@ public final class CatchFavoriteGamePanel extends JPanel {
         boardCard.add(board, BorderLayout.CENTER);
         add(boardCard, BorderLayout.CENTER);
 
-        JPanel footer = panel(new BorderLayout());
+        restartButton = UiButtons.gradient("다시 하기", 118, 38, () -> startNewRound(selectedCharacter));
+        JPanel footer = GameView.footer(targetFooterBadge,
+                button("뒤로 가기", false, () -> {
+                    stopGame();
+                    this.onBackToLobby.run();
+                }),
+                button("랭킹 확인", false, this.onShowRanking),
+                restartButton);
         footer.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-        footer.add(targetFooterBadge, BorderLayout.WEST);
-
-        JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
-        actions.add(button("뒤로 가기", false, () -> {
-            stopGame();
-            this.onBackToLobby.run();
-        }));
-        actions.add(button("랭킹 확인", false, this.onShowRanking));
-        restartButton = button("다시 하기", true, () -> startNewRound(selectedCharacter));
-        restartButton.putClientProperty("gradient", true);
-        restartButton.setPreferredSize(new Dimension(118, 38));
-        actions.add(Box.createHorizontalStrut(2));
-        actions.add(restartButton);
-        footer.add(actions, BorderLayout.EAST);
         add(footer, BorderLayout.SOUTH);
 
         loop = new Timer(TICK_MS, event -> step());

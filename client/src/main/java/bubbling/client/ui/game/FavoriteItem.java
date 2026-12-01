@@ -1,14 +1,18 @@
 package bubbling.client.ui.game;
 
 import bubbling.client.ui.model.CharacterChoice;
+import bubbling.client.ui.style.Styles;
 import bubbling.common.enums.ProfileCharacter;
 
 import javax.swing.Icon;
+import javax.swing.JButton;
+import javax.swing.SwingConstants;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 
@@ -78,6 +82,19 @@ public enum FavoriteItem {
 
     public static FavoriteItem forChoice(CharacterChoice choice) {
         return choice == null ? BUNNY : forProfile(choice.profile());
+    }
+
+    static JButton characterButton(CharacterChoice choice, int iconSize, String tooltipPrefix,
+                                   String accessibleName, Runnable onClick) {
+        FavoriteItem fav = forChoice(choice);
+        JButton btn = Styles.button(choice.label(), false, onClick);
+        btn.setIcon(fav.icon(iconSize));
+        btn.setHorizontalAlignment(SwingConstants.LEFT);
+        btn.setFont(Styles.font(10, true));
+        btn.setMargin(new Insets(4, 8, 4, 8));
+        btn.setToolTipText(choice.label() + tooltipPrefix + fav.itemName());
+        btn.getAccessibleContext().setAccessibleName(accessibleName);
+        return btn;
     }
 
     public Icon icon(int size) {

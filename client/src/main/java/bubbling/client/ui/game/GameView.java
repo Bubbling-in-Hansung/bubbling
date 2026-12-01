@@ -3,13 +3,17 @@ package bubbling.client.ui.game;
 import bubbling.client.ui.dialog.NotificationCards;
 import bubbling.client.ui.model.CharacterChoice;
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.dto.game.GameRankingResponse;
 import bubbling.common.dto.game.MyGameHistoryResponse;
 import bubbling.common.enums.GameType;
 
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
+import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.FlowLayout;
 import java.util.Objects;
 
 import static bubbling.client.ui.style.Styles.*;
@@ -70,14 +74,37 @@ public final class GameView extends JPanel {
     }
 
     static JButton exitButton(Runnable onClose) {
-        JButton exit = button("닫기", false, onClose);
-        exit.putClientProperty("flat", true);
-        exit.putClientProperty("soft", true);
-        exit.putClientProperty("softHover", color("f9dce5"));
-        exit.setBackground(DANGER_BG);
-        exit.setForeground(DANGER_INK);
+        JButton exit = UiButtons.softFlat("닫기", DANGER_BG, DANGER_INK, DANGER_HOVER_BG, onClose);
         exit.getAccessibleContext().setAccessibleName("닫기");
         return exit;
+    }
+
+    static JPanel header(String heading, String subtitle, Runnable onCloseWindow) {
+        JPanel row = panel(new BorderLayout(12, 0));
+        JPanel copy = column();
+        append(copy, title(heading, 22), 4);
+        append(copy, label(subtitle, 12, SUBTLE), 0);
+        row.add(copy, BorderLayout.CENTER);
+        JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        topActions.add(exitButton(onCloseWindow));
+        row.add(topActions, BorderLayout.EAST);
+        GameFrame.installDragHandle(row);
+        return row;
+    }
+
+    static JPanel footer(JComponent left, JButton... rightActions) {
+        JPanel footer = panel(new BorderLayout());
+        if (left != null) {
+            footer.add(left, BorderLayout.WEST);
+        }
+        JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        for (JButton action : rightActions) {
+            if (action != null) {
+                actions.add(action);
+            }
+        }
+        footer.add(actions, BorderLayout.EAST);
+        return footer;
     }
 
     public void closeWindow() {
