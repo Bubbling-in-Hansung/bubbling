@@ -84,7 +84,8 @@ public final class ApplicationView extends JPanel {
         conversations = new ConversationListScreen(data, this::enterRoom, this::roomNotificationDescription);
         shellDeck.add(conversations, CONVERSATIONS);
         headerContent.add(title("나의 대화", 14), CONVERSATIONS);
-        profileScreen = new ProfileScreen(data, live::updateProfile, this::enterRoom, live::requestProfileData);
+        profileScreen = new ProfileScreen(data, live::updateProfile, live::updateNickname,
+                this::enterRoom, live::requestProfileData);
         shellDeck.add(profileScreen, PROFILE);
         shell.add(shellDeck);
         deck.add(shell, "shell");
@@ -569,6 +570,10 @@ public final class ApplicationView extends JPanel {
 
     public void passwordChanged() {
         NotificationCards.info(this, "비밀번호 변경 완료", "비밀번호가 성공적으로 변경되었어요.");
+    }
+
+    public void nicknameChanged(String updatedNickname) {
+        NotificationCards.info(this, "닉네임 변경 완료", "닉네임이 '" + updatedNickname + "'(으)로 변경되었어요.");
     }
 
     public void setOnline(int count) {

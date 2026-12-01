@@ -54,7 +54,7 @@ import static bubbling.common.protocol.MessageType.*;
 public final class LiveSession {
     private static final String LOGIN_ID_FORMAT = "[A-Za-z][A-Za-z0-9]{7,31}";
     private static final String PASSWORD_FORMAT = "(?=.*[A-Za-z])(?=.*[0-9])(?=.*[!@#$%^&*])[A-Za-z0-9!@#$%^&*]{8,64}";
-    private static final String NICKNAME_FORMAT = "[가-힣A-Za-z0-9]+(?:\\s[가-힣A-Za-z0-9]+)*";
+    public static final String NICKNAME_FORMAT = "[가-힣A-Za-z0-9]+(?:\\s[가-힣A-Za-z0-9]+)*";
     private static final int AUTHENTICATION_TIMEOUT_MS = 10_000;
     private static final int PING_INTERVAL_MS = 15_000;
     private static final int PONG_TIMEOUT_MS = 5_000;
@@ -160,7 +160,13 @@ public final class LiveSession {
         on(dispatcher, ONLINE_STATUS, message ->
                 view.setOnline(dispatcher.decode(message, OnlineStatusDto.class).onlineUserCnt()));
         onAuthenticated(dispatcher, USER_INFO, UserDto.class, this::applyAccount);
-        onAuthenticated(dispatcher, USER_UPDATED, UserDto.class, this::applyAccount);
+        onAuthenticated(dispatcher, USER_UPDATED, UserDto.class, account -> {
+            String previousNickname = user == null ? null : user.nickname();
+            applyAccount(account);
+            if (previousNickname != null && !Objects.equals(previousNickname, account.nickname())) {
+                view.nicknameChanged(account.nickname());
+            }
+        });
     }
 
     private void registerBubbleHandlers(ClientMessageDispatcher dispatcher) {
@@ -432,6 +438,12 @@ public final class LiveSession {
     public void updateProfile(ProfileCharacter profile) {
         if (user != null) {
             send(USER_UPDATE, new UserUpdateRequest(user.nickname(), profile));
+        }
+    }
+
+    public void updateNickname(String nickname) {
+        if (user != null && nickname != null) {
+            send(USER_UPDATE, new UserUpdateRequest(nickname.strip(), user.profile()));
         }
     }
 

@@ -1,6 +1,7 @@
 package bubbling.client.ui.screen;
 
 import bubbling.client.ui.dialog.CharacterPickerDialog;
+import bubbling.client.ui.dialog.NicknameChangeDialog;
 import bubbling.client.ui.dialog.PasswordChangeDialog;
 import bubbling.client.ui.dialog.UiErrors;
 import bubbling.client.ui.drawing.CharacterArt;
@@ -80,10 +81,12 @@ public final class ProfileScreen extends JPanel {
     };
     private final UiSession session;
     private final Consumer<ProfileCharacter> saveProfile;
+    private final Consumer<String> saveNickname;
     private final Consumer<RoomView> enterRoom;
     private final Runnable refreshData;
 
     private boolean signedIn;
+    private String currentNickname = "";
     private ActivityTab activeActivityTab = ActivityTab.MY_BUBBLES;
     private GameType activeGameType = GameType.DINOSAUR_RUN;
 
@@ -102,15 +105,24 @@ public final class ProfileScreen extends JPanel {
     private final JPanel gameHistoryBody = column();
 
     public ProfileScreen(UiData data, Consumer<ProfileCharacter> saveProfile) {
-        this(data, saveProfile, room -> {}, () -> {});
+        this(data, saveProfile, nickname -> {}, room -> {}, () -> {});
     }
 
     public ProfileScreen(UiData data,
                          Consumer<ProfileCharacter> saveProfile,
                          Consumer<RoomView> enterRoom,
                          Runnable refreshData) {
+        this(data, saveProfile, nickname -> {}, enterRoom, refreshData);
+    }
+
+    public ProfileScreen(UiData data,
+                         Consumer<ProfileCharacter> saveProfile,
+                         Consumer<String> saveNickname,
+                         Consumer<RoomView> enterRoom,
+                         Runnable refreshData) {
         super(new BorderLayout());
         this.saveProfile = Objects.requireNonNull(saveProfile);
+        this.saveNickname = Objects.requireNonNull(saveNickname);
         this.enterRoom = Objects.requireNonNull(enterRoom);
         this.refreshData = Objects.requireNonNull(refreshData);
         this.session = data.session();
@@ -165,6 +177,8 @@ public final class ProfileScreen extends JPanel {
         append(copy, label("나만의 캐릭터와 함께 마음을 나눠요", 12, MUTED), 16);
         JPanel actions = panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.add(button("캐릭터 변경", false, this::characters));
+        actions.add(Box.createHorizontalStrut(8));
+        actions.add(button("닉네임 변경", false, this::changeNickname));
         actions.add(Box.createHorizontalStrut(8));
         actions.add(button("비밀번호 변경", false, this::changePassword));
         actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, actions.getPreferredSize().height));
@@ -267,6 +281,7 @@ public final class ProfileScreen extends JPanel {
 
     public void setAccount(UserDto user) {
         signedIn = user != null;
+        currentNickname = user == null || user.nickname() == null ? "" : user.nickname();
         spaceTitle.setText(user == null ? "나의 공간" : user.nickname() + "님의 공간");
         accountId.setText(user == null ? "—" : user.loginId());
         accountNickname.setText(user == null ? "—" : user.nickname());
@@ -510,6 +525,11 @@ public final class ProfileScreen extends JPanel {
         Window owner = SwingUtilities.getWindowAncestor(this);
         new CharacterPickerDialog(owner, session.character(), signedIn,
                 value -> saveProfile.accept(CharacterChoice.at(value).profile())).setVisible(true);
+    }
+
+    private void changeNickname() {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        new NicknameChangeDialog(owner, currentNickname, signedIn, saveNickname).setVisible(true);
     }
 
     private void changePassword() {
