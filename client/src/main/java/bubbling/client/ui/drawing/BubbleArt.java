@@ -12,24 +12,41 @@ public final class BubbleArt {
     private static final int SIDE_PAD = 16;
     private static final int TOP_PAD = 16;
     private static final int BOTTOM_PAD = 26;
-    private static final int MAX_CACHE_ENTRIES = 64;
+    private static final int MAX_CACHE_ENTRIES = 96;
     private static final String[][] COLORS = {
         {
-            "dccfff", "a88bf5", "7d5bd6"
-        }, {
-            "ffdde9", "f6a8c4", "e183a9"
-        }, {
+            // 0: DAILY (일상 — Sky Blue)
             "d7efff", "94cfef", "71b2d9"
         }, {
+            // 1: RELATIONSHIP (관계 — Warm Peach)
+            "ffebda", "f6be99", "e29d7b"
+        }, {
+            // 2: CAREER (진로 — Lavender Purple)
+            "dccfff", "a88bf5", "7d5bd6"
+        }, {
+            // 3: STUDY (학업 — Meadow Green)
+            "e2f7d4", "a6de8c", "75bc5a"
+        }, {
+            // 4: FAMILY (가족 — Fresh Mint)
             "daf9f1", "91ddca", "68beaa"
         }, {
-            "ffebda", "f6be99", "e29d7b"
+            // 5: LOVE (연애 — Blossom Pink)
+            "ffdde9", "f6a8c4", "e183a9"
+        }, {
+            // 6: WORK (직장 — Periwinkle Indigo)
+            "dbe3ff", "94a9f2", "657cd6"
+        }, {
+            // 7: EMOTION (감정 — Soft Lemon)
+            "fff5c4", "f3d970", "d8b742"
+        }, {
+            // 8: ETC (기타 — Pearl Silver)
+            "eaedf5", "bfc8d9", "94a0b8"
         }
     };
 
     private record SpriteKey(int size, int tintIndex, boolean selected, int scaleKey) {}
 
-    private static final Map<SpriteKey, BufferedImage> CACHE = new LinkedHashMap<>(64, 0.75f, true) {
+    private static final Map<SpriteKey, BufferedImage> CACHE = new LinkedHashMap<>(96, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<SpriteKey, BufferedImage> eldest) {
             return size() > MAX_CACHE_ENTRIES;
@@ -37,6 +54,10 @@ public final class BubbleArt {
     };
 
     private BubbleArt() {
+    }
+
+    public static int paletteCount() {
+        return COLORS.length;
     }
 
     private static Color alpha(String hex, int alpha) {

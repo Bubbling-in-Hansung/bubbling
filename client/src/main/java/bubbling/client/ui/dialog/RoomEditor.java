@@ -88,8 +88,9 @@ public final class RoomEditor extends JDialog {
                     if (count.value() < people) {
                         throw new IllegalArgumentException("현재 참여 인원보다 정원을 줄일 수 없어요.");
                     }
-                    var view = new RoomView(value, (String) category.getSelectedItem(), mode.value().label(), people,
-                            count.value(), privacy.value(), false, true, initial == null ? 0 : initial.tint(),
+                    BubbleCategory selectedCategory = BubbleCategory.values()[Math.max(0, category.getSelectedIndex())];
+                    var view = new RoomView(value, selectedCategory.getLabel(), mode.value().label(), people,
+                            count.value(), privacy.value(), false, true, RoomView.tintFor(selectedCategory),
                             initial == null ? .35 : initial.x(), initial == null ? .3 : initial.y(),
                             initial == null ? 140 : initial.size());
                     if (old == null) {

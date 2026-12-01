@@ -149,7 +149,7 @@ public final class UiSession {
         var view = new RoomView(bubble.title(), bubble.category().getLabel(),
                 ConversationMode.fromMethod(bubble.method()).label(), bubble.currentMemberCnt(),
                 bubble.maxMemberCnt(), !bubble.isOpen(), bubble.status() == BubbleStatus.EXPIRED,
-                ownedBubbles.contains(bubbleId), Math.floorMod(hash, CharacterChoice.count()),
+                ownedBubbles.contains(bubbleId), RoomView.tintFor(bubble.category()),
                 .15 + Math.floorMod(hash, 100) / 150.0, .15 + Math.floorMod(hash >>> 8, 100) / 150.0, 152);
         var room = rooms.computeIfAbsent(bubbleId, id -> new Room(id, view));
         if (!room.view.equals(view)) room.view = view;
