@@ -65,7 +65,7 @@ public final class CharacterArt {
             protected void paintComponent(Graphics source) {
                 super.paintComponent(source);
                 Graphics2D g = graphics(source);
-                paint(g, offsetX, offsetY, scale, indexSupplier.getAsInt());
+                CharacterArt.paint(g, offsetX, offsetY, scale, indexSupplier.getAsInt());
                 g.dispose();
             }
         };
@@ -93,7 +93,7 @@ public final class CharacterArt {
 
             @Override
             public void paintIcon(Component c, Graphics g, int x, int y) {
-                paint((Graphics2D) g, x, y, scale, indexSupplier.getAsInt());
+                CharacterArt.paint((Graphics2D) g, x, y, scale, indexSupplier.getAsInt());
             }
         };
     }

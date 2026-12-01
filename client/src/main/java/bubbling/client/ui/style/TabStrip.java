@@ -8,8 +8,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import static bubbling.client.ui.style.Styles.panel;
-
 /** Lightweight tab/filter button strip managing button creation and active selection state. */
 public final class TabStrip<T> {
     private final boolean categoryStyle;
@@ -20,7 +18,7 @@ public final class TabStrip<T> {
 
     private TabStrip(boolean categoryStyle, int alignment, int hgap, int vgap, Consumer<T> onSelect) {
         this.categoryStyle = categoryStyle;
-        this.container = panel(new FlowLayout(alignment, hgap, vgap));
+        this.container = Styles.panel(new FlowLayout(alignment, hgap, vgap));
         this.onSelect = Objects.requireNonNull(onSelect);
     }
 

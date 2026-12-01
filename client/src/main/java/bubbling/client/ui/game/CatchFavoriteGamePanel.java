@@ -99,7 +99,7 @@ public final class CatchFavoriteGamePanel extends JPanel {
     private final JButton restartButton;
     private final PlayBoard board = new PlayBoard();
     private final JPanel characterBadge = CharacterArt.avatarPanel(
-            42, 48, 3, 4, 0.45, () -> selectedCharacter.ordinal());
+            42, 48, 3, 4, 0.45, () -> this.selectedCharacter.ordinal());
     private final JPanel targetFooterBadge = new JPanel() {
         {
             setOpaque(false);

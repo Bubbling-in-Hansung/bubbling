@@ -169,7 +169,7 @@ public final class ApplicationView extends JPanel {
                 boolean compact = header.getWidth() <= COMPACT_HEADER_WIDTH;
                 brand.setPreferredSize(new Dimension(compact ? 180 : 206, 62));
                 user.setPreferredSize(new Dimension((compact ? 167 : 207) + HEADER_ACCOUNT_RIGHT_PADDING, 62));
-                for (Component c : tabs.getComponents()) {
+                for (Component c : categoryTabs.panel().getComponents()) {
                     if (c instanceof JButton b) {
                         b.setBorder(BorderFactory.createEmptyBorder(8, compact ? 10 : 15, 8, compact ? 10 : 15));
                     }
