@@ -42,22 +42,28 @@ class UiSessionTest {
     private final UiSession session = new UiSession(clock, (type, payload) -> sent.add(type));
 
     @Test
-    void rejectionKeepsStatusAndDeadlineAcrossRepeatedServerResults() {
+    void rejectionPermanentlyBlocksRequestAndJoinAcrossTime() {
         var room = session.applyBubble(ServerRoomFixtures.bubble("first", "방", BubbleCategory.DAILY, "2099-01-01T00:00:00"));
         session.request(room);
         assertNull(session.outgoing(room));
         var rejection = new ChatRequestDto("request", room.id, ChatRequestStatus.REJECTED,
                 "테스터", ChatRequestRole.REQUESTER, null);
         session.applyRequest(rejection);
-        assertEquals(60, session.retrySeconds(room));
-        clock.advance(30);
-        session.applyRequest(rejection);
-        assertEquals(30, session.retrySeconds(room));
+        assertTrue(session.isRequestRejected(room));
         assertEquals(ChatRequestStatus.REJECTED, session.outgoing(room).status);
+        assertFalse(session.canOpen(room));
         assertThrows(IllegalStateException.class, () -> session.request(room));
-        clock.advance(30);
-        session.request(room);
-        assertEquals(List.of(MessageType.CHAT_REQUEST, MessageType.CHAT_REQUEST), sent);
+
+        clock.advance(120);
+        session.applyRequest(rejection);
+        assertTrue(session.isRequestRejected(room));
+        assertFalse(session.canOpen(room));
+        assertThrows(IllegalStateException.class, () -> session.request(room));
+        assertEquals(List.of(MessageType.CHAT_REQUEST), sent);
+
+        session.resetLiveState();
+        var afterReset = session.applyBubble(ServerRoomFixtures.bubble("first", "방", BubbleCategory.DAILY, "2099-01-01T00:00:00"));
+        assertFalse(session.isRequestRejected(afterReset));
     }
 
     @Test

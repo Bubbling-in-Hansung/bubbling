@@ -30,7 +30,7 @@ public final class HomeScreen extends JPanel {
     private String signature = "";
     private DetailState detailState;
     private record DetailState(String roomId, RoomView view, int people, boolean joined, boolean ended,
-            boolean hidden, long retrySeconds, String requestId, ChatRequestStatus requestStatus) {
+            boolean hidden, boolean requestRejected, String requestId, ChatRequestStatus requestStatus) {
     }
     private final javax.swing.Timer motion = new javax.swing.Timer(MOTION_INTERVAL_MS,
             e -> BubbleMotion.advance(field, MOTION_SPEED_MULTIPLIER));
@@ -171,8 +171,8 @@ public final class HomeScreen extends JPanel {
         var request = session.outgoing(r);
         detailContent.updateRemaining(r.expiresAt, session.now());
         detailContent.updateReaction(r.reactionCount, session.canReact(r));
-        long remaining = session.retrySeconds(r);
-        DetailState next = new DetailState(r.id, r.view, r.people, r.joined, r.ended, session.hidden(r), remaining,
+        boolean rejected = !r.joined && !r.ended && !r.view.owner() && session.isRequestRejected(r);
+        DetailState next = new DetailState(r.id, r.view, r.people, r.joined, r.ended, session.hidden(r), rejected,
                 request == null ? null : request.id, request == null ? null : request.status);
         if (next.equals(detailState)) {
             return;
@@ -180,9 +180,13 @@ public final class HomeScreen extends JPanel {
         detailState = next;
         detailContent.showRoom(r.view, r.people);
         JPanel p = column();
-        String text = r.ended ? "기록 보기" : r.joined ? "대화로 이동" : session.hidden(r) ? "현재 참여할 수 없어요" : remaining > 0
-                ? remaining + "초 후 재요청" : request != null && request.status == ChatRequestStatus.PENDING ? "참여 요청 대기 중" : r.view.privateRoom()
-                && !r.view.owner() ? "참여 요청하기" : "대화 참여하기";
+        String text = r.ended ? "기록 보기"
+                : r.joined ? "대화로 이동"
+                : session.hidden(r) ? "현재 참여할 수 없어요"
+                : rejected ? "참여 요청 거절됨"
+                : request != null && request.status == ChatRequestStatus.PENDING ? "참여 요청 대기 중"
+                : r.view.privateRoom() && !r.view.owner() ? "참여 요청하기"
+                : "대화 참여하기";
         JButton join = button(text, true, () -> UiErrors.perform(this, () -> {
             if (!r.joined && !r.ended && r.view.privateRoom() && !r.view.owner()) {
                 session.request(r);
@@ -191,13 +195,13 @@ public final class HomeScreen extends JPanel {
             }
             refresh();
         }));
-        boolean entryEnabled = r.joined || r.ended || !session.hidden(r) && remaining == 0
+        boolean entryEnabled = r.joined || r.ended || !session.hidden(r) && !rejected
                 && (request == null || request.status != ChatRequestStatus.PENDING);
         join.setEnabled(entryEnabled);
         join.putClientProperty("gradient", true);
         RoomDetailPanel.addAction(p, join, true, 14);
-        if (request != null && request.status == ChatRequestStatus.REJECTED) {
-            append(p, label("참여 요청이 거절되었어요.", 11, MUTED), 12);
+        if (rejected) {
+            append(p, label("참여 요청이 거절되어 다시 참여할 수 없어요.", 11, MUTED), 12);
         }
         if (r.view.owner()) {
             if (r.view.privateRoom()) {

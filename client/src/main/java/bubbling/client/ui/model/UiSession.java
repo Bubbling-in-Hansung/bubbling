@@ -23,7 +23,6 @@ import java.util.function.BiConsumer;
 
 /** Presentation state populated by server responses and events. */
 public final class UiSession {
-    private static final Duration RETRY_DELAY = Duration.ofSeconds(60);
     private static final Duration SPEECH_LIFETIME = Duration.ofSeconds(7);
     private static final int MAX_SPEECH_BUBBLES = 3;
     private static final Duration ACTIVITY_WINDOW = Duration.ofSeconds(60);
@@ -120,8 +119,7 @@ public final class UiSession {
     private final Clock clock;
     private final LinkedHashMap<String, Room> rooms = new LinkedHashMap<>();
     private final List<Request> requests = new ArrayList<>();
-    private final Map<String, Instant> retry = new HashMap<>();
-    private final Set<String> rejected = new HashSet<>();
+    private final Set<String> rejectedBubbles = new HashSet<>();
     private final Set<String> ownedBubbles = new HashSet<>();
     private final List<BubbleDto> myBubbles = new ArrayList<>();
     private final EnumMap<GameType, Integer> bestScores = new EnumMap<>(GameType.class);
@@ -422,8 +420,7 @@ public final class UiSession {
         ownedBubbles.clear();
         myBubbles.clear();
         requests.clear();
-        rejected.clear();
-        retry.clear();
+        rejectedBubbles.clear();
         bestScores.clear();
         myGameStatistics.clear();
         currentUserId = null;
@@ -480,14 +477,25 @@ public final class UiSession {
         return requests.stream().filter(q -> !q.incoming && q.roomId.equals(r.id)).reduce((a, b) -> b).orElse(null);
     }
 
-    public long retrySeconds(Room r) {
-        var at = retry.get(r.bubbleId);
-        return at == null ? 0 : Math.max(0, (Duration.between(now(), at).toMillis() + 999) / 1000);
+    public boolean isRequestRejected(Room r) {
+        if (r == null) return false;
+        if (rejectedBubbles.contains(r.bubbleId)) return true;
+        Request out = outgoing(r);
+        return out != null && out.status == ChatRequestStatus.REJECTED;
+    }
+
+    public void markRequestRejected(String bubbleId) {
+        if (bubbleId != null) {
+            rejectedBubbles.add(bubbleId);
+        }
     }
 
     public void request(Room r) {
-        if (hidden(r) || retrySeconds(r) > 0) {
+        if (hidden(r)) {
             throw new IllegalStateException("지금은 참여 요청을 보낼 수 없어요.");
+        }
+        if (isRequestRejected(r)) {
+            throw new IllegalStateException("참여 요청이 거절되어 다시 참여할 수 없어요.");
         }
         var old = outgoing(r);
         if (old != null && old.status == ChatRequestStatus.PENDING) {
@@ -520,13 +528,14 @@ public final class UiSession {
 
     private void reject(Request q) {
         q.status = ChatRequestStatus.REJECTED;
-        if (!q.incoming && rejected.add(q.id)) {
-            retry.put(q.roomId, now().plus(RETRY_DELAY));
+        if (!q.incoming) {
+            rejectedBubbles.add(q.roomId);
         }
     }
 
     public boolean canOpen(Room r) {
-        return r.ended || r.joined || !hidden(r) && (!r.view.privateRoom() || r.view.owner());
+        return r.ended || r.joined
+                || !hidden(r) && !isRequestRejected(r) && (!r.view.privateRoom() || r.view.owner());
     }
 
     public void openLiveRoom(Room room) {

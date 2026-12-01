@@ -14,12 +14,14 @@ import bubbling.common.dto.bubble.BubbleReactionEvent;
 import bubbling.common.dto.bubble.BubbleRemovedEvent;
 import bubbling.common.dto.chat.ChatEndResponse;
 import bubbling.common.dto.chat.ChatHistoryRequest;
+import bubbling.common.dto.chat.ChatJoinRequest;
 import bubbling.common.dto.chat.ChatLeaveRequest;
 import bubbling.common.dto.chat.ChatMemberCountEvent;
 import bubbling.common.dto.chat.ChatMemberEvent;
 import bubbling.common.dto.chat.ChatMessageDto;
 import bubbling.common.dto.chat.ChatMusicDto;
 import bubbling.common.dto.chat.ChatPositionDto;
+import bubbling.common.dto.chat.ChatRequestCreateRequest;
 import bubbling.common.dto.chat.ChatRequestDto;
 import bubbling.common.dto.chat.ChatRoomDto;
 import bubbling.common.dto.chat.ChatTypingDto;
@@ -65,6 +67,7 @@ public final class LiveSession {
     private final Map<String, String> leaveRequests = new HashMap<>();
     private final Map<String, GameType> rankingRequests = new HashMap<>();
     private final Map<String, String> musicRequests = new HashMap<>();
+    private final Map<String, String> joinOrRequestBubbles = new HashMap<>();
     private final Timer authenticationTimeout;
     private final Timer pingTimer;
     private final Timer pongTimeout;
@@ -128,6 +131,7 @@ public final class LiveSession {
             leaveRequests.clear();
             rankingRequests.clear();
             musicRequests.clear();
+            joinOrRequestBubbles.clear();
             view.resetLiveState();
             finishAuthentication("");
         });
@@ -138,7 +142,7 @@ public final class LiveSession {
             if (authId != null && authId.equals(message.requestId())) {
                 finishAuthentication(detail);
             } else {
-                clearFailedRequest(message);
+                clearFailedRequest(message, response.code());
                 UiErrors.show(view == null ? null : view.notificationTarget(),
                         new ExceptionResponse(response.code(), detail));
             }
@@ -202,8 +206,12 @@ public final class LiveSession {
             state.applyChatRooms(rooms);
             view.refreshLiveState();
         });
-        onAuthenticated(dispatcher, CHAT_JOINED, message ->
-                openRoom(message.requestId(), dispatcher.decode(message, ChatRoomDto.class)));
+        onAuthenticated(dispatcher, CHAT_JOINED, message -> {
+            if (message.requestId() != null) {
+                joinOrRequestBubbles.remove(message.requestId());
+            }
+            openRoom(message.requestId(), dispatcher.decode(message, ChatRoomDto.class));
+        });
         onAuthenticated(dispatcher, CHAT_LEFT, message -> {
             String bubbleId = leaveRequests.remove(message.requestId());
             if (bubbleId == null) return;
@@ -231,7 +239,11 @@ public final class LiveSession {
             view.refreshLiveState();
         });
         for (MessageType type : new MessageType[] {CHAT_REQUESTED, CHAT_ACCEPTED, CHAT_REJECTED}) {
-            onAuthenticated(dispatcher, type, ChatRequestDto.class, request -> {
+            onAuthenticated(dispatcher, type, message -> {
+                if (type == CHAT_REQUESTED && message.requestId() != null) {
+                    joinOrRequestBubbles.remove(message.requestId());
+                }
+                ChatRequestDto request = dispatcher.decode(message, ChatRequestDto.class);
                 boolean added = state.applyRequest(request);
                 if (added && type == CHAT_REQUESTED && request.role() == ChatRequestRole.OWNER
                         && request.status() == ChatRequestStatus.PENDING) {
@@ -319,7 +331,7 @@ public final class LiveSession {
                 if (authId != null && authId.equals(message.requestId())) {
                     disconnected("서버 인증 응답을 처리하지 못했습니다. 앱을 다시 실행해 주세요.");
                 }
-                clearFailedRequest(message);
+                clearFailedRequest(message, null);
             }
         }));
     }
@@ -345,6 +357,7 @@ public final class LiveSession {
         leaveRequests.clear();
         rankingRequests.clear();
         musicRequests.clear();
+        joinOrRequestBubbles.clear();
         view.resetLiveState();
         finishAuthentication(detail);
     }
@@ -453,6 +466,12 @@ public final class LiveSession {
         String id = UUID.randomUUID().toString();
         if (type == CHAT_JOIN) {
             opening = id;
+            if (payload instanceof ChatJoinRequest request && request.bubbleId() != null) {
+                joinOrRequestBubbles.put(id, request.bubbleId());
+            }
+        }
+        if (type == CHAT_REQUEST && payload instanceof ChatRequestCreateRequest request && request.bubbleId() != null) {
+            joinOrRequestBubbles.put(id, request.bubbleId());
         }
         if (type == CHAT_LEAVE && payload instanceof ChatLeaveRequest request) {
             leaveRequests.put(id, request.bubbleId());
@@ -481,6 +500,7 @@ public final class LiveSession {
         leaveRequests.clear();
         rankingRequests.clear();
         musicRequests.clear();
+        joinOrRequestBubbles.clear();
         authenticationTimeout.stop();
         if (view != null) {
             view.closeResources();
@@ -517,7 +537,7 @@ public final class LiveSession {
         pongTimeout.stop();
     }
 
-    private void clearFailedRequest(MessageEnvelope message) {
+    private void clearFailedRequest(MessageEnvelope message, String errorCode) {
         if (logoutId != null && logoutId.equals(message.requestId())) logoutId = null;
         if (opening != null && opening.equals(message.requestId())) opening = null;
         historyRequests.remove(message.requestId());
@@ -526,6 +546,16 @@ public final class LiveSession {
         String musicRoomId = musicRequests.remove(message.requestId());
         if (musicRoomId != null && state != null) {
             state.clearPendingMusicStart(musicRoomId);
+        }
+        String targetBubbleId = joinOrRequestBubbles.remove(message.requestId());
+        if (targetBubbleId != null && "CHAT_REQUEST_005".equals(errorCode) && state != null) {
+            UiSession.Room room = state.room(targetBubbleId);
+            if (room == null || !room.view.owner()) {
+                state.markRequestRejected(targetBubbleId);
+                if (view != null) {
+                    view.refreshLiveState();
+                }
+            }
         }
     }
 
