@@ -166,7 +166,7 @@ public final class BgmManageDialog extends JDialog {
             if (normalized == null) {
                 throw new IllegalArgumentException("대기열에 추가할 외부 링크를 입력해 주세요.");
             }
-            boolean startsImmediately = room.musicUrl == null || room.musicUrl.isBlank();
+            boolean startsImmediately = (room.musicUrl == null || room.musicUrl.isBlank()) && !room.musicStartPending;
             bgm.enqueueRoomMusic(room, normalized);
             urlField.setText("");
             showNotice(startsImmediately

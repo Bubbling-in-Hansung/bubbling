@@ -262,6 +262,9 @@ public final class LiveSession {
             view.refreshLiveState();
         });
         onAuthenticated(dispatcher, CHAT_MUSIC_CHANGED, ChatMusicDto.class, event -> {
+            if (event.chatRoomId() != null) {
+                musicRequests.values().removeIf(event.chatRoomId()::equals);
+            }
             UiSession.Room room = state.applyChatMusic(event);
             if (room != null) {
                 view.chatMusicChanged(room);
