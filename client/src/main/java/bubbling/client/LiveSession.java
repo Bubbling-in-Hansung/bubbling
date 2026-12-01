@@ -14,12 +14,14 @@ import bubbling.common.dto.bubble.BubbleReactionEvent;
 import bubbling.common.dto.bubble.BubbleRemovedEvent;
 import bubbling.common.dto.chat.ChatEndResponse;
 import bubbling.common.dto.chat.ChatHistoryRequest;
+import bubbling.common.dto.chat.ChatJoinRequest;
 import bubbling.common.dto.chat.ChatLeaveRequest;
 import bubbling.common.dto.chat.ChatMemberCountEvent;
 import bubbling.common.dto.chat.ChatMemberEvent;
 import bubbling.common.dto.chat.ChatMessageDto;
 import bubbling.common.dto.chat.ChatMusicDto;
 import bubbling.common.dto.chat.ChatPositionDto;
+import bubbling.common.dto.chat.ChatRequestCreateRequest;
 import bubbling.common.dto.chat.ChatRequestDto;
 import bubbling.common.dto.chat.ChatRoomDto;
 import bubbling.common.dto.chat.ChatTypingDto;
@@ -54,7 +56,7 @@ import static bubbling.common.protocol.MessageType.*;
 public final class LiveSession {
     private static final String LOGIN_ID_FORMAT = "[A-Za-z][A-Za-z0-9]{7,31}";
     private static final String PASSWORD_FORMAT = "(?=.*[A-Za-z])(?=.*[0-9])(?=.*[!@#$%^&*])[A-Za-z0-9!@#$%^&*]{8,64}";
-    private static final String NICKNAME_FORMAT = "[가-힣A-Za-z0-9]+(?:\\s[가-힣A-Za-z0-9]+)*";
+    public static final String NICKNAME_FORMAT = "[가-힣A-Za-z0-9]+(?:\\s[가-힣A-Za-z0-9]+)*";
     private static final int AUTHENTICATION_TIMEOUT_MS = 10_000;
     private static final int PING_INTERVAL_MS = 15_000;
     private static final int PONG_TIMEOUT_MS = 5_000;
@@ -65,6 +67,7 @@ public final class LiveSession {
     private final Map<String, String> leaveRequests = new HashMap<>();
     private final Map<String, GameType> rankingRequests = new HashMap<>();
     private final Map<String, String> musicRequests = new HashMap<>();
+    private final Map<String, String> joinOrRequestBubbles = new HashMap<>();
     private final Timer authenticationTimeout;
     private final Timer pingTimer;
     private final Timer pongTimeout;
@@ -128,6 +131,7 @@ public final class LiveSession {
             leaveRequests.clear();
             rankingRequests.clear();
             musicRequests.clear();
+            joinOrRequestBubbles.clear();
             view.resetLiveState();
             finishAuthentication("");
         });
@@ -138,7 +142,7 @@ public final class LiveSession {
             if (authId != null && authId.equals(message.requestId())) {
                 finishAuthentication(detail);
             } else {
-                clearFailedRequest(message);
+                clearFailedRequest(message, response.code());
                 UiErrors.show(view == null ? null : view.notificationTarget(),
                         new ExceptionResponse(response.code(), detail));
             }
@@ -160,7 +164,13 @@ public final class LiveSession {
         on(dispatcher, ONLINE_STATUS, message ->
                 view.setOnline(dispatcher.decode(message, OnlineStatusDto.class).onlineUserCnt()));
         onAuthenticated(dispatcher, USER_INFO, UserDto.class, this::applyAccount);
-        onAuthenticated(dispatcher, USER_UPDATED, UserDto.class, this::applyAccount);
+        onAuthenticated(dispatcher, USER_UPDATED, UserDto.class, account -> {
+            String previousNickname = user == null ? null : user.nickname();
+            applyAccount(account);
+            if (previousNickname != null && !Objects.equals(previousNickname, account.nickname())) {
+                view.nicknameChanged(account.nickname());
+            }
+        });
     }
 
     private void registerBubbleHandlers(ClientMessageDispatcher dispatcher) {
@@ -168,7 +178,6 @@ public final class LiveSession {
         onAuthenticated(dispatcher, BUBBLE_UPDATED, BubbleDto.class, bubble -> {
             state.applyBubble(bubble);
             view.refreshLiveState();
-            refreshRooms();
         });
         onAuthenticated(dispatcher, BUBBLE_REACTED, BubbleReactionEvent.class, reaction -> {
             state.updateReactionCount(reaction.bubbleId(), reaction.reactionCount());
@@ -197,8 +206,12 @@ public final class LiveSession {
             state.applyChatRooms(rooms);
             view.refreshLiveState();
         });
-        onAuthenticated(dispatcher, CHAT_JOINED, message ->
-                openRoom(message.requestId(), dispatcher.decode(message, ChatRoomDto.class)));
+        onAuthenticated(dispatcher, CHAT_JOINED, message -> {
+            if (message.requestId() != null) {
+                joinOrRequestBubbles.remove(message.requestId());
+            }
+            openRoom(message.requestId(), dispatcher.decode(message, ChatRoomDto.class));
+        });
         onAuthenticated(dispatcher, CHAT_LEFT, message -> {
             String bubbleId = leaveRequests.remove(message.requestId());
             if (bubbleId == null) return;
@@ -226,7 +239,11 @@ public final class LiveSession {
             view.refreshLiveState();
         });
         for (MessageType type : new MessageType[] {CHAT_REQUESTED, CHAT_ACCEPTED, CHAT_REJECTED}) {
-            onAuthenticated(dispatcher, type, ChatRequestDto.class, request -> {
+            onAuthenticated(dispatcher, type, message -> {
+                if (type == CHAT_REQUESTED && message.requestId() != null) {
+                    joinOrRequestBubbles.remove(message.requestId());
+                }
+                ChatRequestDto request = dispatcher.decode(message, ChatRequestDto.class);
                 boolean added = state.applyRequest(request);
                 if (added && type == CHAT_REQUESTED && request.role() == ChatRequestRole.OWNER
                         && request.status() == ChatRequestStatus.PENDING) {
@@ -263,6 +280,9 @@ public final class LiveSession {
             view.refreshLiveState();
         });
         onAuthenticated(dispatcher, CHAT_MUSIC_CHANGED, ChatMusicDto.class, event -> {
+            if (event.chatRoomId() != null) {
+                musicRequests.values().removeIf(event.chatRoomId()::equals);
+            }
             UiSession.Room room = state.applyChatMusic(event);
             if (room != null) {
                 view.chatMusicChanged(room);
@@ -311,7 +331,7 @@ public final class LiveSession {
                 if (authId != null && authId.equals(message.requestId())) {
                     disconnected("서버 인증 응답을 처리하지 못했습니다. 앱을 다시 실행해 주세요.");
                 }
-                clearFailedRequest(message);
+                clearFailedRequest(message, null);
             }
         }));
     }
@@ -337,29 +357,30 @@ public final class LiveSession {
         leaveRequests.clear();
         rankingRequests.clear();
         musicRequests.clear();
+        joinOrRequestBubbles.clear();
         view.resetLiveState();
         finishAuthentication(detail);
     }
 
-    public void authenticate(boolean signup, String loginId, String password, String nickname) {
-        if (!connected || authId != null || user != null) return;
+    public boolean authenticate(boolean signup, String loginId, String password, String nickname) {
+        if (!connected || authId != null || user != null) return false;
         if (loginId.isBlank() || password.isEmpty()) {
             view.authentication(true, "아이디와 비밀번호를 입력해 주세요.");
-            return;
+            return false;
         }
         if (signup) {
             nickname = nickname.strip();
             if (!loginId.matches(LOGIN_ID_FORMAT)) {
                 view.authentication(true, "아이디는 영문으로 시작하고 영문과 숫자 8~32자로 입력해 주세요.");
-                return;
+                return false;
             }
             if (!password.matches(PASSWORD_FORMAT)) {
                 view.authentication(true, "비밀번호 8~64자에 영문·숫자·특수문자를 포함해 주세요.");
-                return;
+                return false;
             }
             if (nickname.length() < 2 || nickname.length() > 32 || !nickname.matches(NICKNAME_FORMAT)) {
                 view.authentication(true, "닉네임은 한글·영문·숫자 2~32자로 입력해 주세요.");
-                return;
+                return false;
             }
         }
         authId = UUID.randomUUID().toString();
@@ -369,6 +390,7 @@ public final class LiveSession {
         transmit(signup ? REGISTER : LOGIN, authId, signup
                 ? new RegisterRequest(loginId, password, nickname)
                 : new LoginRequest(loginId, password));
+        return true;
     }
 
     private boolean authMatches(MessageEnvelope message) {
@@ -433,11 +455,23 @@ public final class LiveSession {
         }
     }
 
+    public void updateNickname(String nickname) {
+        if (user != null && nickname != null) {
+            send(USER_UPDATE, new UserUpdateRequest(nickname.strip(), user.profile()));
+        }
+    }
+
     public void send(MessageType type, Object payload) {
         if (!connected || user == null) return;
         String id = UUID.randomUUID().toString();
         if (type == CHAT_JOIN) {
             opening = id;
+            if (payload instanceof ChatJoinRequest request && request.bubbleId() != null) {
+                joinOrRequestBubbles.put(id, request.bubbleId());
+            }
+        }
+        if (type == CHAT_REQUEST && payload instanceof ChatRequestCreateRequest request && request.bubbleId() != null) {
+            joinOrRequestBubbles.put(id, request.bubbleId());
         }
         if (type == CHAT_LEAVE && payload instanceof ChatLeaveRequest request) {
             leaveRequests.put(id, request.bubbleId());
@@ -466,6 +500,7 @@ public final class LiveSession {
         leaveRequests.clear();
         rankingRequests.clear();
         musicRequests.clear();
+        joinOrRequestBubbles.clear();
         authenticationTimeout.stop();
         if (view != null) {
             view.closeResources();
@@ -502,7 +537,7 @@ public final class LiveSession {
         pongTimeout.stop();
     }
 
-    private void clearFailedRequest(MessageEnvelope message) {
+    private void clearFailedRequest(MessageEnvelope message, String errorCode) {
         if (logoutId != null && logoutId.equals(message.requestId())) logoutId = null;
         if (opening != null && opening.equals(message.requestId())) opening = null;
         historyRequests.remove(message.requestId());
@@ -511,6 +546,16 @@ public final class LiveSession {
         String musicRoomId = musicRequests.remove(message.requestId());
         if (musicRoomId != null && state != null) {
             state.clearPendingMusicStart(musicRoomId);
+        }
+        String targetBubbleId = joinOrRequestBubbles.remove(message.requestId());
+        if (targetBubbleId != null && "CHAT_REQUEST_005".equals(errorCode) && state != null) {
+            UiSession.Room room = state.room(targetBubbleId);
+            if (room == null || !room.view.owner()) {
+                state.markRequestRejected(targetBubbleId);
+                if (view != null) {
+                    view.refreshLiveState();
+                }
+            }
         }
     }
 

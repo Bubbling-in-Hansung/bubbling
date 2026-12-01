@@ -2,7 +2,10 @@ package bubbling.client.ui.game;
 
 import bubbling.client.ui.drawing.CharacterArt;
 import bubbling.client.ui.model.CharacterChoice;
+import bubbling.client.ui.model.UiFormats;
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.TabStrip;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.dto.game.GameRankingData;
 import bubbling.common.dto.game.GameRankingResponse;
 import bubbling.common.enums.GameRankingType;
@@ -10,8 +13,6 @@ import bubbling.common.enums.GameType;
 import bubbling.common.enums.ProfileCharacter;
 
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -21,15 +22,8 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -39,36 +33,16 @@ import static bubbling.client.ui.style.Styles.*;
 public final class GameRankingPanel extends JPanel {
     private static final int REQUEST_LIMIT = 1000;
     private static final int MAX_VISIBLE_ROWS = 50;
-    private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("MM/dd HH:mm");
-    private static final Color GOLD_BG = color("fff4d6");
-    private static final Color GOLD_INK = color("b47b00");
-    private static final Color SILVER_BG = color("eff2f8");
-    private static final Color SILVER_INK = color("59637a");
-    private static final Color BRONZE_BG = color("fceee3");
-    private static final Color BRONZE_INK = color("9e5a28");
 
     private final UiSession session;
     private final Consumer<GameType> onStartGame;
-    private final Map<GameType, JButton> gameTabs = new EnumMap<>(GameType.class);
-    private final Map<GameRankingType, JButton> rankingTabs = new EnumMap<>(GameRankingType.class);
+    private final TabStrip<GameType> gameTabStrip;
+    private final TabStrip<GameRankingType> rankingTabStrip;
 
     private final JLabel mySummaryTitle = title("내 기록", 13);
     private final JLabel mySummaryDetail = label("랭킹을 불러오는 중이에요...", 12, COPY);
     private final JLabel aggregateAtLabel = label("", 11, SUBTLE);
-    private final JPanel myCharacterBadge = new JPanel() {
-        {
-            setOpaque(false);
-            setPreferredSize(new Dimension(38, 44));
-        }
-
-        @Override
-        protected void paintComponent(Graphics source) {
-            super.paintComponent(source);
-            Graphics2D g = graphics(source);
-            CharacterArt.paint(g, 3, 2, 0.42, session.character());
-            g.dispose();
-        }
-    };
+    private final JPanel myCharacterBadge;
     private final JPanel listBody = column();
 
     private GameType activeGame = GameType.DINOSAUR_RUN;
@@ -81,44 +55,26 @@ public final class GameRankingPanel extends JPanel {
         super(new BorderLayout(0, 14));
         this.session = Objects.requireNonNull(session);
         this.onStartGame = Objects.requireNonNull(onStartGame);
+        this.myCharacterBadge = CharacterArt.avatarPanel(38, 44, 3, 2, 0.42, this.session::character);
         setBackground(BG);
         pad(this, 24);
 
         JPanel top = panel(new BorderLayout(0, 12));
-        JPanel titleRow = panel(new BorderLayout());
-        JPanel copy = column();
-        append(copy, title("게임 랭킹", 22), 4);
-        append(copy, label("게임별 최고·누적·평균 순위와 내 기록을 확인해 보세요.", 12, SUBTLE), 0);
-        titleRow.add(copy, BorderLayout.CENTER);
-
-        JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        topActions.add(GameView.exitButton(onCloseWindow));
-        titleRow.add(topActions, BorderLayout.EAST);
-        GameFrame.installDragHandle(titleRow);
-        top.add(titleRow, BorderLayout.NORTH);
+        top.add(GameView.header("게임 랭킹",
+                "게임별 최고·누적·평균 순위와 내 기록을 확인해 보세요.", onCloseWindow), BorderLayout.NORTH);
 
         JPanel filterBar = panel(new BorderLayout());
-        JPanel gameTabGroup = panel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        JButton dinoTab = categoryTab("공룡 달리기", () -> selectGame(GameType.DINOSAUR_RUN));
-        JButton catchTab = categoryTab("좋아하는 아이템 잡기", () -> selectGame(GameType.CATCH_FAVORITE));
-        gameTabs.put(GameType.DINOSAUR_RUN, dinoTab);
-        gameTabs.put(GameType.CATCH_FAVORITE, catchTab);
-        gameTabGroup.add(dinoTab);
-        gameTabGroup.add(catchTab);
+        gameTabStrip = TabStrip.categoryTabs(FlowLayout.LEFT, 6, 0, this::selectGame)
+                .add(GameType.DINOSAUR_RUN, "공룡 달리기")
+                .add(GameType.CATCH_FAVORITE, "좋아하는 아이템 잡기");
 
-        JPanel typeTabGroup = panel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        JButton maxTab = categoryTab("최고 점수", () -> selectRankingType(GameRankingType.MAX));
-        JButton sumTab = categoryTab("누적 점수", () -> selectRankingType(GameRankingType.SUM));
-        JButton avgTab = categoryTab("평균 점수", () -> selectRankingType(GameRankingType.AVERAGE));
-        rankingTabs.put(GameRankingType.MAX, maxTab);
-        rankingTabs.put(GameRankingType.SUM, sumTab);
-        rankingTabs.put(GameRankingType.AVERAGE, avgTab);
-        typeTabGroup.add(maxTab);
-        typeTabGroup.add(sumTab);
-        typeTabGroup.add(avgTab);
+        rankingTabStrip = TabStrip.categoryTabs(FlowLayout.RIGHT, 6, 0, this::selectRankingType)
+                .add(GameRankingType.MAX, "최고 점수")
+                .add(GameRankingType.SUM, "누적 점수")
+                .add(GameRankingType.AVERAGE, "평균 점수");
 
-        filterBar.add(gameTabGroup, BorderLayout.WEST);
-        filterBar.add(typeTabGroup, BorderLayout.EAST);
+        filterBar.add(gameTabStrip.panel(), BorderLayout.WEST);
+        filterBar.add(rankingTabStrip.panel(), BorderLayout.EAST);
         top.add(filterBar, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
@@ -145,13 +101,8 @@ public final class GameRankingPanel extends JPanel {
         center.add(scroll(listBody), BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
-        JPanel footer = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.add(button("뒤로 가기", false, onBackToLobby));
-        JButton playButton = button("이 게임 시작하기", true, () -> this.onStartGame.accept(activeGame));
-        playButton.putClientProperty("gradient", true);
-        playButton.setPreferredSize(new Dimension(148, 40));
-        footer.add(playButton);
-        add(footer, BorderLayout.SOUTH);
+        JButton playButton = UiButtons.gradient("이 게임 시작하기", 148, 40, () -> this.onStartGame.accept(activeGame));
+        add(GameView.footer(null, button("뒤로 가기", false, onBackToLobby), playButton), BorderLayout.SOUTH);
 
         updateTabSelection();
     }
@@ -181,8 +132,8 @@ public final class GameRankingPanel extends JPanel {
         }
         myCharacterBadge.repaint();
         mySummaryTitle.setText("내 기록 · " + metricLabel(activeRankingType));
-        String formattedAgg = formatTimestamp(response.aggregateAt(), " 기준");
-        aggregateAtLabel.setText(formattedAgg.isEmpty() ? "" : formattedAgg);
+        aggregateAtLabel.setText(UiFormats.formatDateTime(
+                response.aggregateAt(), UiFormats.SHORT_DATE_TIME, " 기준"));
 
         List<GameRankingData> rankings = response.rankings() == null ? List.of() : response.rankings();
         String myUserId = session.currentUserId();
@@ -195,15 +146,8 @@ public final class GameRankingPanel extends JPanel {
 
         listBody.removeAll();
         if (rankings.isEmpty()) {
-            JPanel empty = card(Color.WHITE, 20);
-            empty.setLayout(new BorderLayout());
-            pad(empty, 24);
-            JLabel emptyLabel = label("아직 등록된 기록이 없어요. 첫 번째 기록을 남겨보세요!", 12, SUBTLE);
-            emptyLabel.setHorizontalAlignment(SwingConstants.CENTER);
-            empty.add(emptyLabel, BorderLayout.CENTER);
-            empty.setAlignmentX(Component.LEFT_ALIGNMENT);
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
-            listBody.add(empty);
+            listBody.add(placeholderCard("아직 등록된 기록이 없어요. 첫 번째 기록을 남겨보세요!",
+                    Color.WHITE, SUBTLE, 20, 90, null, true));
         } else {
             int limit = Math.min(MAX_VISIBLE_ROWS, rankings.size());
             for (int i = 0; i < limit; i++) {
@@ -232,8 +176,8 @@ public final class GameRankingPanel extends JPanel {
     }
 
     private void updateTabSelection() {
-        gameTabs.forEach((type, tab) -> selectCategoryTab(tab, type == activeGame));
-        rankingTabs.forEach((type, tab) -> selectCategoryTab(tab, type == activeRankingType));
+        gameTabStrip.select(activeGame);
+        rankingTabStrip.select(activeRankingType);
     }
 
     private void showLoadingState() {
@@ -242,15 +186,7 @@ public final class GameRankingPanel extends JPanel {
         mySummaryDetail.setText("랭킹을 불러오는 중이에요...");
         aggregateAtLabel.setText("");
         listBody.removeAll();
-        JPanel loadingCard = card(Color.WHITE, 20);
-        loadingCard.setLayout(new BorderLayout());
-        pad(loadingCard, 24);
-        JLabel loadingLabel = label("랭킹 정보를 조회하고 있어요...", 12, SUBTLE);
-        loadingLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        loadingCard.add(loadingLabel, BorderLayout.CENTER);
-        loadingCard.setAlignmentX(Component.LEFT_ALIGNMENT);
-        loadingCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
-        listBody.add(loadingCard);
+        listBody.add(placeholderCard("랭킹 정보를 조회하고 있어요...", Color.WHITE, SUBTLE, 20, 90, null, true));
         listBody.revalidate();
         listBody.repaint();
     }
@@ -263,26 +199,12 @@ public final class GameRankingPanel extends JPanel {
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
 
         JPanel left = panel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        JPanel rankBadge = createRankBadge(entry.rank());
-        left.add(rankBadge);
+        left.add(rankBadge(entry.rank(), Integer.toString(entry.rank()), SURFACE, 12, 14, null,
+                new Dimension(32, 32)));
 
         ProfileCharacter profile = entry.user() == null ? null : entry.user().profile();
         int charIndex = CharacterChoice.indexOf(profile);
-        JPanel avatar = new JPanel() {
-            {
-                setOpaque(false);
-                setPreferredSize(new Dimension(34, 42));
-            }
-
-            @Override
-            protected void paintComponent(Graphics source) {
-                super.paintComponent(source);
-                Graphics2D g = graphics(source);
-                CharacterArt.paint(g, 2, 2, 0.39, charIndex);
-                g.dispose();
-            }
-        };
-        left.add(avatar);
+        left.add(CharacterArt.avatarPanel(34, 42, 2, 2, 0.39, charIndex));
 
         String rawName = entry.user() == null || entry.user().nickname() == null || entry.user().nickname().isBlank()
                 ? "알 수 없음" : entry.user().nickname();
@@ -293,7 +215,7 @@ public final class GameRankingPanel extends JPanel {
             nameLabel.setForeground(PURPLE);
         }
         append(userCopy, nameLabel, 2);
-        String createdLabel = formatTimestamp(entry.createdAt(), "");
+        String createdLabel = UiFormats.formatDateTime(entry.createdAt(), UiFormats.SHORT_DATE_TIME);
         if (!createdLabel.isEmpty()) {
             append(userCopy, label(createdLabel, 10, SUBTLE), 0);
         }
@@ -304,19 +226,6 @@ public final class GameRankingPanel extends JPanel {
         scoreText.setForeground(entry.rank() == 1 || isMine ? PURPLE : INK);
         row.add(scoreText, BorderLayout.EAST);
         return row;
-    }
-
-    private static JPanel createRankBadge(int rank) {
-        Color bg = rank == 1 ? GOLD_BG : rank == 2 ? SILVER_BG : rank == 3 ? BRONZE_BG : SURFACE;
-        Color fg = rank == 1 ? GOLD_INK : rank == 2 ? SILVER_INK : rank == 3 ? BRONZE_INK : SUBTLE;
-        JPanel badge = card(bg, 14, false);
-        badge.setLayout(new BorderLayout());
-        badge.setPreferredSize(new Dimension(32, 32));
-        JLabel num = title(Integer.toString(rank), 12);
-        num.setForeground(fg);
-        num.setHorizontalAlignment(SwingConstants.CENTER);
-        badge.add(num, BorderLayout.CENTER);
-        return badge;
     }
 
     private static GameRankingData findMine(List<GameRankingData> rankings, String myUserId) {
@@ -336,14 +245,5 @@ public final class GameRankingPanel extends JPanel {
             case SUM -> "누적 점수";
             case AVERAGE -> "평균 점수";
         };
-    }
-
-    private static String formatTimestamp(String raw, String suffix) {
-        if (raw == null || raw.isBlank()) return "";
-        try {
-            return LocalDateTime.parse(raw).format(DISPLAY_TIME) + suffix;
-        } catch (DateTimeParseException e) {
-            return raw + suffix;
-        }
     }
 }

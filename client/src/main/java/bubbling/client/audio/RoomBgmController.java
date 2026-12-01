@@ -68,7 +68,7 @@ public final class RoomBgmController {
 
     public void enterRoom(UiSession.Room room) {
         if (room == null || room.ended || !room.joined) {
-            if (room != null && room.bubbleId.equals(activeBubbleId)) {
+            if (activeBubbleId != null) {
                 stopAll();
             } else {
                 notifyListeners();

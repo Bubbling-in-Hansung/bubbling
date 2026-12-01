@@ -19,17 +19,9 @@ public final class RequestManagerDialog extends JDialog {
         super(owner, "참여 요청 관리", ModalityType.APPLICATION_MODAL);
         this.session = session;
         this.changed = changed;
-        ModalStyle.prepare(this);
-        JPanel body = ModalStyle.surface(16);
-        body.add(ModalStyle.header(getTitle(), "내 비눗방울에 도착한 요청을 확인하고 응답할 수 있어요.", this::dispose),
-                BorderLayout.NORTH);
-        body.add(ModalStyle.scrollContent(rows), BorderLayout.CENTER);
-        JPanel footer = panel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        footer.add(ModalStyle.action("닫기", false, this::dispose));
-        body.add(footer, BorderLayout.SOUTH);
-        setContentPane(body);
-        setSize(620, 480);
-        ModalStyle.install(this);
+        JPanel footer = ModalStyle.footerActions(0, ModalStyle.action("닫기", false, this::dispose));
+        ModalStyle.mount(this, getTitle(), "내 비눗방울에 도착한 요청을 확인하고 응답할 수 있어요.",
+                16, ModalStyle.scrollContent(rows), footer, 620, 480, false);
         refresh();
         addWindowListener(new java.awt.event.WindowAdapter() {
             public void windowOpened(java.awt.event.WindowEvent e) {
@@ -56,15 +48,7 @@ public final class RequestManagerDialog extends JDialog {
             append(rows, requestCard(q), 10);
         }
         if (incoming.isEmpty()) {
-            JPanel empty = card(EMPTY_BG, 24);
-            empty.setLayout(new GridBagLayout());
-            JLabel message = label("받은 참여 요청이 없어요.", 12, SUBTLE);
-            message.setIcon(icon("chat"));
-            message.setIconTextGap(10);
-            empty.add(message);
-            empty.setPreferredSize(new Dimension(0, 114));
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 114));
-            append(rows, empty, 0);
+            append(rows, placeholderCard("받은 참여 요청이 없어요.", EMPTY_BG, SUBTLE, 24, 114, icon("chat"), true), 0);
         }
         rows.revalidate();
         rows.repaint();
@@ -91,21 +75,20 @@ public final class RequestManagerDialog extends JDialog {
         row.add(text, BorderLayout.CENTER);
 
         JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
-        JLabel state = label(status(request.status), 10, switch (request.status) {
+        Color statusFg = switch (request.status) {
             case PENDING -> PENDING_INK;
             case ACCEPTED -> ACCEPTED_INK;
             case REJECTED -> DANGER_INK;
             case CANCELLED -> SUBTLE;
-        });
-        JPanel statusBadge = card(switch (request.status) {
+        };
+        Color statusBg = switch (request.status) {
             case PENDING -> SOFT;
             case ACCEPTED -> ACCEPTED_BG;
             case REJECTED -> DANGER_BG;
             case CANCELLED -> CANCELLED_BG;
-        }, 18);
-        statusBadge.setLayout(new FlowLayout(FlowLayout.CENTER, 8, 7));
-        statusBadge.add(state);
-        actions.add(statusBadge);
+        };
+        actions.add(pillBadge(status(request.status), statusBg, statusFg, 10, false, 18,
+                new Insets(7, 8, 7, 8), true));
         JButton reject = ModalStyle.danger("거절", () -> decide(request, false));
         JButton accept = ModalStyle.action("승인", true, () -> decide(request, true));
         reject.setPreferredSize(new Dimension(62, 34));

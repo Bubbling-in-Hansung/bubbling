@@ -1,5 +1,7 @@
 package bubbling.client.ui.dialog;
 
+import bubbling.client.ui.style.UiButtons;
+
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
@@ -10,9 +12,11 @@ import static bubbling.client.ui.style.Styles.*;
 
 /** Temporary owner scrim; restores the previous glass pane and keyboard focus. */
 final class ModalStyle {
-    private static final Color DANGER_HOVER_BG = color("f9dce5"), THUMB_HOVER = color("a990dc"),
-            THUMB_IDLE = color("d8cbed"), SCRIM_COLOR = new Color(25, 20, 45, 75),
-            TRANSPARENT = new Color(0, 0, 0, 0);
+    private static final Color THUMB_HOVER = color("a990dc"), THUMB_IDLE = color("d8cbed"),
+            SCRIM_COLOR = new Color(25, 20, 45, 75), TRANSPARENT = new Color(0, 0, 0, 0),
+            FIELD_LABEL = color("575164"), INPUT_INK = color("484252");
+    private static final String MODAL_INPUT_STYLE = "arc: 10; borderColor: #e7e2ef";
+
     private ModalStyle() {
     }
 
@@ -46,20 +50,86 @@ final class ModalStyle {
     }
 
     static JButton action(String text, boolean primary, Runnable task) {
-        JButton control = button(text, primary, task);
+        JButton control = primary ? UiButtons.gradient(text, task) : UiButtons.button(text, false, task);
         control.setRolloverEnabled(true);
-        control.putClientProperty("gradient", primary);
         control.setPreferredSize(new Dimension(Math.max(86, control.getPreferredSize().width), 38));
         return control;
     }
 
     static JButton danger(String text, Runnable task) {
-        JButton control = action(text, false, task);
-        control.putClientProperty("soft", true);
-        control.putClientProperty("softHover", DANGER_HOVER_BG);
-        control.setBackground(DANGER_BG);
-        control.setForeground(DANGER_INK);
+        JButton control = UiButtons.softOutlined(text, DANGER_BG, DANGER_INK, DANGER_HOVER_BG, task);
+        control.setRolloverEnabled(true);
+        control.setPreferredSize(new Dimension(Math.max(86, control.getPreferredSize().width), 38));
         return control;
+    }
+
+    static <T extends JComponent> T styleInput(T component) {
+        return styleInput(component, 10);
+    }
+
+    static <T extends JComponent> T styleInput(T component, int fontSize) {
+        component.setFont(font(fontSize, false));
+        component.setForeground(INPUT_INK);
+        component.setBackground(SURFACE);
+        component.putClientProperty("FlatLaf.style", MODAL_INPUT_STYLE);
+        component.setPreferredSize(new Dimension(0, 40));
+        component.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        component.setMinimumSize(new Dimension(0, 40));
+        return component;
+    }
+
+    static JTextField textField(String hint) {
+        return styleInput(input(hint));
+    }
+
+    static JPasswordField passwordField(String hint) {
+        return styleInput(passwordInput(hint));
+    }
+
+    static JPanel formField(String caption, JComponent input) {
+        return formField(caption, null, input);
+    }
+
+    static JPanel formField(String caption, String hint, JComponent input) {
+        return labeledField(caption, 10, FIELD_LABEL, true, hint, input, 7);
+    }
+
+    static void fitToScreen(JDialog dialog, int maxWidth, int maxHeight) {
+        GraphicsConfiguration configuration = dialog.getGraphicsConfiguration();
+        Rectangle bounds = configuration.getBounds();
+        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
+        dialog.setSize(Math.min(maxWidth, bounds.width - insets.left - insets.right - 40),
+                Math.min(maxHeight, bounds.height - insets.top - insets.bottom - 40));
+    }
+
+    static JPanel footerActions(int gap, JButton... buttons) {
+        JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, gap, 0));
+        for (JButton button : buttons) {
+            if (button != null) {
+                actions.add(button);
+            }
+        }
+        return actions;
+    }
+
+    static void mount(JDialog dialog, String heading, String description, int gap,
+                      JComponent center, JComponent footer, int width, int height, boolean fitToScreen) {
+        prepare(dialog);
+        JPanel body = surface(gap);
+        body.add(header(heading, description, dialog::dispose), BorderLayout.NORTH);
+        if (center != null) {
+            body.add(center, BorderLayout.CENTER);
+        }
+        if (footer != null) {
+            body.add(footer, BorderLayout.SOUTH);
+        }
+        dialog.setContentPane(body);
+        if (fitToScreen) {
+            fitToScreen(dialog, width, height);
+        } else {
+            dialog.setSize(width, height);
+        }
+        install(dialog);
     }
 
     static JTextArea messageArea(String message, int fontSize) {

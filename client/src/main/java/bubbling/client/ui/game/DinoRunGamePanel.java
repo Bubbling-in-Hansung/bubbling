@@ -6,6 +6,7 @@
 package bubbling.client.ui.game;
 
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.enums.GameType;
 
 import javax.swing.AbstractAction;
@@ -23,7 +24,6 @@ import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Composite;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -292,27 +292,17 @@ public final class DinoRunGamePanel extends JPanel {
         boardFrame.add(canvas, BorderLayout.CENTER);
         add(boardFrame, BorderLayout.CENTER);
 
-        JPanel footer = panel(new BorderLayout());
-        footer.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-        footer.add(statusLabel, BorderLayout.WEST);
-
-        JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         JButton backButton = button("뒤로 가기", false, () -> {
             stopGame();
             this.onBackToLobby.run();
         });
         backButton.setFocusable(false);
-        actions.add(backButton);
         JButton rankingButton = button("랭킹 확인", false, this.onShowRanking);
         rankingButton.setFocusable(false);
-        actions.add(rankingButton);
-        restartButton = button("다시 하기", true, this::startNewRound);
+        restartButton = UiButtons.gradient("다시 하기", 118, 38, this::startNewRound);
         restartButton.setFocusable(false);
-        restartButton.putClientProperty("gradient", true);
-        restartButton.setPreferredSize(new Dimension(118, 38));
-        actions.add(Box.createHorizontalStrut(2));
-        actions.add(restartButton);
-        footer.add(actions, BorderLayout.EAST);
+        JPanel footer = GameView.footer(statusLabel, backButton, rankingButton, restartButton);
+        footer.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
         add(footer, BorderLayout.SOUTH);
 
         loop = new Timer(TICK_MS, event -> step());

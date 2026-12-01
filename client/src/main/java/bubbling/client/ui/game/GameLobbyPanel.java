@@ -3,6 +3,7 @@ package bubbling.client.ui.game;
 import bubbling.client.ui.drawing.CharacterArt;
 import bubbling.client.ui.model.CharacterChoice;
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.enums.GameType;
 
 import javax.swing.BorderFactory;
@@ -86,15 +87,8 @@ public final class GameLobbyPanel extends JPanel {
         setBackground(BG);
         pad(this, 26);
 
-        JPanel header = panel(new BorderLayout(12, 0));
-        JPanel headerCopy = column();
-        append(headerCopy, title("미니 게임", 22), 4);
-        append(headerCopy, label("플레이할 게임을 고른 뒤 시작하거나 게임 방법·랭킹을 확인해 보세요.", 12, SUBTLE), 0);
-        header.add(headerCopy, BorderLayout.CENTER);
-        JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        topActions.add(GameView.exitButton(onCloseWindow));
-        header.add(topActions, BorderLayout.EAST);
-        GameFrame.installDragHandle(header);
+        JPanel header = GameView.header("미니 게임",
+                "플레이할 게임을 고른 뒤 시작하거나 게임 방법·랭킹을 확인해 보세요.", onCloseWindow);
         add(header, BorderLayout.NORTH);
 
         JPanel cardRow = panel(new GridLayout(1, 2, 18, 0));
@@ -114,9 +108,8 @@ public final class GameLobbyPanel extends JPanel {
         leftActions.add(rankingButton);
 
         JPanel rightActions = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        JButton startButton = button("선택한 게임 시작", true, () -> this.onStartGame.accept(selectedGame));
-        startButton.putClientProperty("gradient", true);
-        startButton.setPreferredSize(new Dimension(164, 42));
+        JButton startButton = UiButtons.gradient("선택한 게임 시작", 164, 42,
+                () -> this.onStartGame.accept(selectedGame));
         rightActions.add(startButton);
 
         footer.add(leftActions, BorderLayout.WEST);
@@ -214,18 +207,11 @@ public final class GameLobbyPanel extends JPanel {
         picker.setAlignmentX(Component.LEFT_ALIGNMENT);
         picker.setMaximumSize(new Dimension(Integer.MAX_VALUE, 76));
         for (CharacterChoice choice : CharacterChoice.values()) {
-            FavoriteItem item = FavoriteItem.forChoice(choice);
-            JButton btn = button(choice.label(), false, () -> {
+            JButton btn = FavoriteItem.characterButton(choice, 18, " · 좋아하는 아이템: ", choice.label(), () -> {
                 selectGame(GameType.CATCH_FAVORITE);
                 setSelectedCharacter(choice);
                 onSelectCharacter.accept(choice);
             });
-            btn.setIcon(item.icon(18));
-            btn.setHorizontalAlignment(SwingConstants.LEFT);
-            btn.setFont(font(10, true));
-            btn.setMargin(new Insets(4, 8, 4, 8));
-            btn.setToolTipText(choice.label() + " · 좋아하는 아이템: " + item.itemName());
-            btn.getAccessibleContext().setAccessibleName(choice.label());
             characterButtons.put(choice, btn);
             picker.add(btn);
         }

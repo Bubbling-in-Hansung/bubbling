@@ -1,6 +1,7 @@
 package bubbling.client.ui.screen;
 
 import bubbling.client.ui.dialog.CharacterPickerDialog;
+import bubbling.client.ui.dialog.NicknameChangeDialog;
 import bubbling.client.ui.dialog.PasswordChangeDialog;
 import bubbling.client.ui.dialog.UiErrors;
 import bubbling.client.ui.drawing.CharacterArt;
@@ -8,7 +9,9 @@ import bubbling.client.ui.model.CharacterChoice;
 import bubbling.client.ui.model.ConversationMode;
 import bubbling.client.ui.model.RoomView;
 import bubbling.client.ui.model.UiData;
+import bubbling.client.ui.model.UiFormats;
 import bubbling.client.ui.model.UiSession;
+import bubbling.client.ui.style.TabStrip;
 import bubbling.common.dto.bubble.BubbleDto;
 import bubbling.common.dto.game.GameResultDto;
 import bubbling.common.dto.game.MyGameHistoryResponse;
@@ -34,15 +37,10 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Window;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -52,14 +50,7 @@ import static bubbling.client.ui.style.Styles.*;
 public final class ProfileScreen extends JPanel {
     private static final int MAX_CONTENT_WIDTH = 980;
     private static final Color ART_BG = color("eee7fb");
-    private static final Color GOLD_BG = color("fff4d6");
-    private static final Color GOLD_INK = color("b47b00");
-    private static final Color SILVER_BG = color("eff2f8");
-    private static final Color SILVER_INK = color("59637a");
-    private static final Color BRONZE_BG = color("fceee3");
-    private static final Color BRONZE_INK = color("9e5a28");
     private static final Color RANK_OTHER_BG = color("f1eef7");
-    private static final DateTimeFormatter DISPLAY_DATE_TIME = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm");
 
     private enum ActivityTab {
         MY_BUBBLES("비눗방울 생성"),
@@ -80,10 +71,12 @@ public final class ProfileScreen extends JPanel {
     };
     private final UiSession session;
     private final Consumer<ProfileCharacter> saveProfile;
+    private final Consumer<String> saveNickname;
     private final Consumer<RoomView> enterRoom;
     private final Runnable refreshData;
 
     private boolean signedIn;
+    private String currentNickname = "";
     private ActivityTab activeActivityTab = ActivityTab.MY_BUBBLES;
     private GameType activeGameType = GameType.DINOSAUR_RUN;
 
@@ -92,25 +85,36 @@ public final class ProfileScreen extends JPanel {
     private final JLabel accountNickname = title("", 12);
     private final JLabel createdAt = title("", 12);
 
-    private final Map<ActivityTab, JButton> activityTabButtons = new EnumMap<>(ActivityTab.class);
+    private final TabStrip<ActivityTab> activityTabs = TabStrip.categoryTabs(
+            FlowLayout.RIGHT, 6, 0, this::selectActivityTab);
     private final JPanel activityBody = column();
 
-    private final Map<GameType, JButton> gameTabButtons = new EnumMap<>(GameType.class);
+    private final TabStrip<GameType> gameTabs = TabStrip.categoryTabs(
+            FlowLayout.RIGHT, 6, 0, this::selectGameType);
     private final JLabel maxScoreValue = title("—", 18);
     private final JLabel totalScoreValue = title("—", 18);
     private final JLabel averageScoreValue = title("—", 18);
     private final JPanel gameHistoryBody = column();
 
     public ProfileScreen(UiData data, Consumer<ProfileCharacter> saveProfile) {
-        this(data, saveProfile, room -> {}, () -> {});
+        this(data, saveProfile, nickname -> {}, room -> {}, () -> {});
     }
 
     public ProfileScreen(UiData data,
                          Consumer<ProfileCharacter> saveProfile,
                          Consumer<RoomView> enterRoom,
                          Runnable refreshData) {
+        this(data, saveProfile, nickname -> {}, enterRoom, refreshData);
+    }
+
+    public ProfileScreen(UiData data,
+                         Consumer<ProfileCharacter> saveProfile,
+                         Consumer<String> saveNickname,
+                         Consumer<RoomView> enterRoom,
+                         Runnable refreshData) {
         super(new BorderLayout());
         this.saveProfile = Objects.requireNonNull(saveProfile);
+        this.saveNickname = Objects.requireNonNull(saveNickname);
         this.enterRoom = Objects.requireNonNull(enterRoom);
         this.refreshData = Objects.requireNonNull(refreshData);
         this.session = data.session();
@@ -166,6 +170,8 @@ public final class ProfileScreen extends JPanel {
         JPanel actions = panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.add(button("캐릭터 변경", false, this::characters));
         actions.add(Box.createHorizontalStrut(8));
+        actions.add(button("닉네임 변경", false, this::changeNickname));
+        actions.add(Box.createHorizontalStrut(8));
         actions.add(button("비밀번호 변경", false, this::changePassword));
         actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, actions.getPreferredSize().height));
         append(copy, actions, 0);
@@ -185,62 +191,27 @@ public final class ProfileScreen extends JPanel {
     }
 
     private JPanel createActivityCard() {
-        JPanel section = card(Color.WHITE, 32);
-        section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
-        pad(section, 24);
-        section.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel header = panel(new BorderLayout(12, 0));
-        header.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JPanel headerCopy = column();
-        append(headerCopy, title("나의 활동 이력", 17), 3);
-        append(headerCopy, label("내가 만든 비눗방울과 참여한 다른 사용자의 채팅방 이력을 확인해요.", 11, MUTED), 0);
-        header.add(headerCopy, BorderLayout.WEST);
-
-        JPanel tabRow = panel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         for (ActivityTab tab : ActivityTab.values()) {
-            JButton btn = categoryTab(tab.label, () -> selectActivityTab(tab));
-            activityTabButtons.put(tab, btn);
-            tabRow.add(btn);
+            activityTabs.add(tab, tab.label);
         }
         JButton refreshBtn = refreshButton(() -> {
             if (signedIn) {
                 refreshData.run();
             }
         });
-        tabRow.add(refreshBtn);
-        header.add(tabRow, BorderLayout.EAST);
-        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
-
-        append(section, header, 16);
+        activityTabs.panel().add(refreshBtn);
+        JPanel section = createSectionCard("나의 활동 이력",
+                "내가 만든 비눗방울과 참여한 다른 사용자의 채팅방 이력을 확인해요.", activityTabs.panel());
         activityBody.setAlignmentX(Component.LEFT_ALIGNMENT);
         section.add(activityBody);
         return section;
     }
 
     private JPanel createGameStatsCard() {
-        JPanel section = card(Color.WHITE, 32);
-        section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
-        pad(section, 24);
-        section.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel header = panel(new BorderLayout(12, 0));
-        header.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JPanel headerCopy = column();
-        append(headerCopy, title("내 게임 기록", 17), 3);
-        append(headerCopy, label("미니게임별 최고·누적·평균 점수와 최근 플레이 기록을 확인해요.", 11, MUTED), 0);
-        header.add(headerCopy, BorderLayout.WEST);
-
-        JPanel gameTabs = panel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        JButton dinoTab = categoryTab("공룡 달리기", () -> selectGameType(GameType.DINOSAUR_RUN));
-        JButton catchTab = categoryTab("좋아하는 아이템 잡기", () -> selectGameType(GameType.CATCH_FAVORITE));
-        gameTabButtons.put(GameType.DINOSAUR_RUN, dinoTab);
-        gameTabButtons.put(GameType.CATCH_FAVORITE, catchTab);
-        gameTabs.add(dinoTab);
-        gameTabs.add(catchTab);
-        header.add(gameTabs, BorderLayout.EAST);
-        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
-        append(section, header, 16);
+        gameTabs.add(GameType.DINOSAUR_RUN, "공룡 달리기");
+        gameTabs.add(GameType.CATCH_FAVORITE, "좋아하는 아이템 잡기");
+        JPanel section = createSectionCard("내 게임 기록",
+                "미니게임별 최고·누적·평균 점수와 최근 플레이 기록을 확인해요.", gameTabs.panel());
 
         JPanel metrics = panel(new GridLayout(1, 3, 12, 0));
         metrics.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -252,6 +223,24 @@ public final class ProfileScreen extends JPanel {
 
         gameHistoryBody.setAlignmentX(Component.LEFT_ALIGNMENT);
         section.add(gameHistoryBody);
+        return section;
+    }
+
+    private static JPanel createSectionCard(String heading, String subtitle, JComponent trailing) {
+        JPanel section = card(Color.WHITE, 32);
+        section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
+        pad(section, 24);
+        section.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel header = panel(new BorderLayout(12, 0));
+        header.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel headerCopy = column();
+        append(headerCopy, title(heading, 17), 3);
+        append(headerCopy, label(subtitle, 11, MUTED), 0);
+        header.add(headerCopy, BorderLayout.WEST);
+        header.add(trailing, BorderLayout.EAST);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
+        append(section, header, 16);
         return section;
     }
 
@@ -267,18 +256,19 @@ public final class ProfileScreen extends JPanel {
 
     public void setAccount(UserDto user) {
         signedIn = user != null;
+        currentNickname = user == null || user.nickname() == null ? "" : user.nickname();
         spaceTitle.setText(user == null ? "나의 공간" : user.nickname() + "님의 공간");
         accountId.setText(user == null ? "—" : user.loginId());
         accountNickname.setText(user == null ? "—" : user.nickname());
         accountId.setToolTipText(user == null ? null : user.loginId());
         accountNickname.setToolTipText(user == null ? null : user.nickname());
-        createdAt.setText(user == null ? "—" : accountDate(user.createdAt()));
+        createdAt.setText(user == null ? "—" : UiFormats.formatKoreanDate(user.createdAt()));
         refresh();
     }
 
     public void refresh() {
-        activityTabButtons.forEach((tab, btn) -> selectCategoryTab(btn, tab == activeActivityTab));
-        gameTabButtons.forEach((type, btn) -> selectCategoryTab(btn, type == activeGameType));
+        activityTabs.select(activeActivityTab);
+        gameTabs.select(activeGameType);
         rebuildActivityBody();
         rebuildGameBody();
         revalidate();
@@ -324,65 +314,53 @@ public final class ProfileScreen extends JPanel {
     }
 
     private JPanel createMyBubbleRow(BubbleDto bubble) {
-        JPanel row = card(SURFACE, 18);
-        row.setLayout(new BorderLayout(12, 0));
-        pad(row, 14);
-        row.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel copy = column();
         UiSession.Room linkedRoom = session.room(bubble.bubbleId());
         boolean ended = linkedRoom != null && linkedRoom.ended;
         boolean activeExpired = linkedRoom != null && !linkedRoom.ended
                 && (bubble.status() != BubbleStatus.ALIVE || session.expired(linkedRoom));
-        String statusText = ended ? "종료됨"
-                : activeExpired ? "진행 중 (만료됨)"
-                : bubble.status() == BubbleStatus.ALIVE ? "진행 중" : "만료됨";
+        String statusText = UiFormats.bubbleStatus(bubble.status(), ended, activeExpired);
         Color statusColor = ended || (!activeExpired && bubble.status() != BubbleStatus.ALIVE) ? MUTED : PURPLE;
         String categoryText = bubble.category() == null ? "" : " · " + bubble.category().getLabel();
         String modeText = bubble.method() == null ? "" : " · " + ConversationMode.fromMethod(bubble.method()).label();
         String openText = bubble.isOpen() ? " · 공개" : " · 비공개";
-        append(copy, label(statusText + categoryText + modeText + openText, 11, statusColor), 4);
-        append(copy, title(bubble.title(), 14), 4);
-        String createdLabel = formatDateTime(bubble.createdAt());
+        String createdLabel = UiFormats.formatDateTime(bubble.createdAt(), UiFormats.DATE_TIME);
         String meta = bubble.currentMemberCnt() + " / " + bubble.maxMemberCnt() + "명 · 공감 " + bubble.reactionCount()
                 + (createdLabel.isEmpty() ? "" : " · 생성 " + createdLabel);
-        append(copy, label(meta, 11, SUBTLE), 0);
-        row.add(copy, BorderLayout.CENTER);
-
-        if (linkedRoom != null && session.canOpen(linkedRoom)) {
-            JButton enterBtn = button(linkedRoom.ended ? "기록 보기" : "대화로 이동", false,
-                    () -> UiErrors.perform(this, () -> enterRoom.accept(linkedRoom.view)));
-            JPanel east = panel(new FlowLayout(FlowLayout.RIGHT, 0, 6));
-            east.add(enterBtn);
-            row.add(east, BorderLayout.EAST);
-        }
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-        return row;
+        return createActivityRow(statusText + categoryText + modeText + openText, statusColor,
+                bubble.title(), meta, linkedRoom, false);
     }
 
     private JPanel createParticipatedRoomRow(UiSession.Room room) {
+        String statusText = UiFormats.roomStatus(room.ended, session.expired(room));
+        Color statusColor = room.ended ? MUTED : PURPLE;
+        String categoryText = room.view.category() == null ? "" : " · " + room.view.category();
+        String modeText = room.view.mode() == null ? "" : " · " + room.view.mode();
+        String meta = room.people + " / " + room.view.capacity() + "명 · 공감 " + room.reactionCount;
+        return createActivityRow(statusText + categoryText + modeText, statusColor,
+                room.view.title(), meta, room, true);
+    }
+
+    private JPanel createActivityRow(String statusLine, Color statusColor, String roomTitle,
+                                     String metaLine, UiSession.Room targetRoom, boolean alwaysShowAction) {
         JPanel row = card(SURFACE, 18);
         row.setLayout(new BorderLayout(12, 0));
         pad(row, 14);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JPanel copy = column();
-        String statusText = room.ended ? "종료됨" : session.expired(room) ? "진행 중 (만료됨)" : "진행 중";
-        Color statusColor = room.ended ? MUTED : PURPLE;
-        String categoryText = room.view.category() == null ? "" : " · " + room.view.category();
-        String modeText = room.view.mode() == null ? "" : " · " + room.view.mode();
-        append(copy, label(statusText + categoryText + modeText, 11, statusColor), 4);
-        append(copy, title(room.view.title(), 14), 4);
-        append(copy, label(room.people + " / " + room.view.capacity() + "명 · 공감 " + room.reactionCount, 11, SUBTLE), 0);
+        append(copy, label(statusLine, 11, statusColor), 4);
+        append(copy, title(roomTitle, 14), 4);
+        append(copy, label(metaLine, 11, SUBTLE), 0);
         row.add(copy, BorderLayout.CENTER);
 
-        JButton enterBtn = button(room.ended ? "기록 보기" : "대화로 이동", false,
-                () -> UiErrors.perform(this, () -> enterRoom.accept(room.view)));
-        enterBtn.setEnabled(session.canOpen(room));
-        JPanel east = panel(new FlowLayout(FlowLayout.RIGHT, 0, 6));
-        east.add(enterBtn);
-        row.add(east, BorderLayout.EAST);
-
+        if (targetRoom != null && (alwaysShowAction || session.canOpen(targetRoom))) {
+            JButton enterBtn = button(targetRoom.ended ? "기록 보기" : "대화로 이동", false,
+                    () -> UiErrors.perform(this, () -> enterRoom.accept(targetRoom.view)));
+            enterBtn.setEnabled(session.canOpen(targetRoom));
+            JPanel east = panel(new FlowLayout(FlowLayout.RIGHT, 0, 6));
+            east.add(enterBtn);
+            row.add(east, BorderLayout.EAST);
+        }
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
@@ -399,7 +377,7 @@ public final class ProfileScreen extends JPanel {
         }
         maxScoreValue.setText(stats.maxScore() + "점");
         totalScoreValue.setText(stats.totalScore() + "점");
-        averageScoreValue.setText(formatAverageScore(stats.averageScore()));
+        averageScoreValue.setText(UiFormats.formatAverageScore(stats.averageScore()));
 
         List<GameResultDto> history = stats.history() == null ? List.of() : stats.history().stream()
                 .filter(Objects::nonNull)
@@ -422,8 +400,9 @@ public final class ProfileScreen extends JPanel {
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JPanel left = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        left.add(createGameHistoryRankBadge(rank));
-        String timeText = formatDateTime(entry.createdAt());
+        String rankLabel = rank == 1 ? "최고 기록" : rank + "등";
+        left.add(rankBadge(rank, rankLabel, RANK_OTHER_BG, 11, 12, new Insets(3, 9, 3, 9), null));
+        String timeText = UiFormats.formatDateTime(entry.createdAt(), UiFormats.DATE_TIME);
         if (!timeText.isEmpty()) {
             left.add(label(timeText, 12, COPY));
         }
@@ -439,50 +418,8 @@ public final class ProfileScreen extends JPanel {
         return row;
     }
 
-    private static JPanel createGameHistoryRankBadge(int rank) {
-        Color bg = rank == 1 ? GOLD_BG : rank == 2 ? SILVER_BG : rank == 3 ? BRONZE_BG : RANK_OTHER_BG;
-        Color fg = rank == 1 ? GOLD_INK : rank == 2 ? SILVER_INK : rank == 3 ? BRONZE_INK : SUBTLE;
-        String text = switch (rank) {
-            case 1 -> "최고 기록";
-            case 2 -> "2등";
-            case 3 -> "3등";
-            default -> rank + "등";
-        };
-        JPanel badge = card(bg, 12, false);
-        badge.setLayout(new BorderLayout());
-        badge.setBorder(BorderFactory.createEmptyBorder(3, 9, 3, 9));
-        JLabel badgeLabel = title(text, 11);
-        badgeLabel.setForeground(fg);
-        badge.add(badgeLabel, BorderLayout.CENTER);
-        return badge;
-    }
-
     private static void appendEmptyRow(JPanel container, String message) {
-        JPanel empty = card(SURFACE, 18);
-        empty.setLayout(new BorderLayout());
-        pad(empty, 18);
-        empty.setAlignmentX(Component.LEFT_ALIGNMENT);
-        empty.add(label(message, 12, MUTED), BorderLayout.CENTER);
-        empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, empty.getPreferredSize().height));
-        append(container, empty, 0);
-    }
-
-    private static String formatAverageScore(double value) {
-        if (Math.abs(value - Math.rint(value)) < 1e-6) {
-            return Math.round(value) + "점";
-        }
-        return String.format("%.1f점", value);
-    }
-
-    private static String formatDateTime(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        try {
-            return LocalDateTime.parse(raw).format(DISPLAY_DATE_TIME);
-        } catch (DateTimeParseException e) {
-            return raw;
-        }
+        append(container, placeholderCard(message, SURFACE, MUTED, 18, 0, null, false), 0);
     }
 
     private static JPanel accountRow(String name, JLabel value) {
@@ -496,20 +433,15 @@ public final class ProfileScreen extends JPanel {
         return row;
     }
 
-    private static String accountDate(String value) {
-        if (value == null || value.isBlank()) return "—";
-        try {
-            LocalDate date = value.contains("T") ? LocalDateTime.parse(value).toLocalDate() : LocalDate.parse(value);
-            return "%d년 %d월 %d일".formatted(date.getYear(), date.getMonthValue(), date.getDayOfMonth());
-        } catch (DateTimeParseException e) {
-            return value;
-        }
-    }
-
     private void characters() {
         Window owner = SwingUtilities.getWindowAncestor(this);
         new CharacterPickerDialog(owner, session.character(), signedIn,
                 value -> saveProfile.accept(CharacterChoice.at(value).profile())).setVisible(true);
+    }
+
+    private void changeNickname() {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        new NicknameChangeDialog(owner, currentNickname, signedIn, saveNickname).setVisible(true);
     }
 
     private void changePassword() {

@@ -9,6 +9,7 @@ import bubbling.client.ui.drawing.RoomScene;
 import bubbling.client.ui.drawing.MessageBubble;
 import bubbling.client.ui.drawing.TypingBubble;
 import bubbling.client.ui.model.*;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.client.ui.style.UiFonts;
 import bubbling.common.dto.chat.ChatParticipantDto;
 import bubbling.common.dto.chat.ChatPositionDto;
@@ -80,14 +81,13 @@ public final class ChatScreen extends JPanel {
         header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, HEADER_LINE),
                 BorderFactory.createEmptyBorder(12, 18, 4, 18)));
         header.setPreferredSize(new Dimension(0, 70));
-        JButton backButton = button("홈으로", false, () -> {
+        JButton backButton = UiButtons.flat("홈으로", () -> {
             stopLocalTyping(true);
             scene.resetOwnPosition();
             back.run();
         });
         backButton.setIcon(icon("chevron-left"));
         backButton.setFont(font(13, true));
-        backButton.putClientProperty("flat", true);
         JPanel backSlot = panel(new GridBagLayout());
         GridBagConstraints backConstraints = new GridBagConstraints();
         backConstraints.anchor = GridBagConstraints.WEST;
@@ -201,8 +201,14 @@ public final class ChatScreen extends JPanel {
         });
         leave = button("퇴장", false, () -> {
             UiSession.Room target = current;
-            if (target != null && ActionDialog.confirm(this, "대화방에서 나갈까요?", "퇴장")
-                    && target == current && target.joined && !target.ended) {
+            if (!canLeaveRoom(target)) {
+                return;
+            }
+            String message = target.ended
+                    ? "종료된 대화방에서 나갈까요?\n\n나가면 나의 대화 목록에서 사라지며 대화 기록을 다시 볼 수 없어요."
+                    : "대화방에서 나갈까요?";
+            if (ActionDialog.confirm(this, message, "퇴장")
+                    && target == current && canLeaveRoom(target)) {
                 stopLocalTyping(true);
                 session.leave(target);
             }
@@ -307,15 +313,13 @@ public final class ChatScreen extends JPanel {
             edit.setEnabled(canEditBubble());
             refreshReaction();
         });
-        addHierarchyListener(e -> {
-            if (isShowing()) {
-                timer.start();
-                activityTimer.start();
-            } else {
-                stopLocalTyping(true);
-                timer.stop();
-                activityTimer.stop();
-            }
+        bindVisibilityLifecycle(this, () -> {
+            timer.start();
+            activityTimer.start();
+        }, () -> {
+            stopLocalTyping(true);
+            timer.stop();
+            activityTimer.stop();
         });
         refresh();
     }
@@ -454,7 +458,7 @@ public final class ChatScreen extends JPanel {
         send.setEnabled(enabled);
         input.setEnabled(enabled);
         leave.setVisible(!owner);
-        leave.setEnabled(enabled && !owner);
+        leave.setEnabled(canLeaveRoom(current));
         end.setVisible(owner);
         end.setEnabled(enabled && owner);
         edit.setVisible(owner);
@@ -465,6 +469,10 @@ public final class ChatScreen extends JPanel {
         updateActivityIndicator();
         renderHistory();
         renderSpeech();
+    }
+
+    private static boolean canLeaveRoom(UiSession.Room target) {
+        return target != null && !target.view.owner() && (target.joined || (target.ended && target.listed));
     }
 
     private void layoutOverlay() {

@@ -1,5 +1,7 @@
 package bubbling.client.ui.screen;
 
+import bubbling.client.ui.style.UiButtons;
+
 import javax.swing.*;
 import java.awt.*;
 import java.util.Arrays;
@@ -12,7 +14,7 @@ public final class AuthScreen extends JPanel {
 
     @FunctionalInterface
     public interface Submit {
-        void accept(String loginId, String password, String nickname);
+        boolean accept(String loginId, String password, String nickname);
     }
 
     private final JPanel card = card(Color.WHITE, 52);
@@ -40,9 +42,10 @@ public final class AuthScreen extends JPanel {
         }
         submit = pending(signup ? "가입 완료" : "로그인");
         submit.addActionListener(event -> submit(action, password, confirmation, nickname));
+        loginId.addActionListener(event -> password.requestFocusInWindow());
         if (signup) {
             password.addActionListener(event -> confirmation.requestFocusInWindow());
-            confirmation.addActionListener(event -> submit.doClick());
+            confirmation.addActionListener(event -> nickname.requestFocusInWindow());
             nickname.addActionListener(event -> submit.doClick());
         } else {
             password.addActionListener(event -> submit.doClick());
@@ -52,8 +55,7 @@ public final class AuthScreen extends JPanel {
         append(form, submit, 16);
         JPanel modeSwitch = panel(new FlowLayout(FlowLayout.CENTER, 6, 0));
         modeSwitch.add(label(signup ? "이미 계정이 있나요?" : "아직 계정이 없나요?", 12, MUTED));
-        JButton link = button(signup ? "로그인" : "회원가입", false, switchMode);
-        link.putClientProperty("flat", true);
+        JButton link = UiButtons.flat(signup ? "로그인" : "회원가입", switchMode);
         link.setMargin(new Insets(3, 5, 3, 5));
         link.setFont(font(12, true));
         modeSwitch.add(link);
@@ -72,9 +74,10 @@ public final class AuthScreen extends JPanel {
                 confirmation.selectAll();
                 return;
             }
-            action.accept(loginId.getText(), new String(entered), nickname.getText());
-            password.setText("");
-            if (confirmation != null) confirmation.setText("");
+            if (action.accept(loginId.getText(), new String(entered), nickname.getText())) {
+                password.setText("");
+                if (confirmation != null) confirmation.setText("");
+            }
         } finally {
             Arrays.fill(entered, '\0');
             if (repeated != null) Arrays.fill(repeated, '\0');
@@ -92,22 +95,8 @@ public final class AuthScreen extends JPanel {
     }
 
     private void field(JPanel p, String name, String hint, JTextField input) {
-        JLabel l = label(name, 12, INK);
         input.setFont(font(12, false));
-        l.setLabelFor(input);
-        if (hint == null || hint.isBlank()) {
-            append(p, l, 6);
-        } else {
-            FlowLayout layout = new FlowLayout(FlowLayout.LEFT, 0, 0);
-            layout.setAlignOnBaseline(true);
-            JPanel labelRow = panel(layout);
-            labelRow.add(l);
-            labelRow.add(Box.createHorizontalStrut(8));
-            labelRow.add(label(hint, 10, MUTED));
-            labelRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, labelRow.getPreferredSize().height));
-            append(p, labelRow, 6);
-        }
-        append(p, input, 12);
+        append(p, labeledField(name, 12, INK, false, hint, input, 6), 12);
     }
 
     public void doLayout() {

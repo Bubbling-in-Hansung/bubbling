@@ -2,6 +2,8 @@ package bubbling.client.ui.game;
 
 import bubbling.client.ui.drawing.CharacterArt;
 import bubbling.client.ui.model.CharacterChoice;
+import bubbling.client.ui.style.TabStrip;
+import bubbling.client.ui.style.UiButtons;
 import bubbling.common.enums.GameType;
 
 import javax.swing.BorderFactory;
@@ -31,8 +33,7 @@ public final class GameGuidePanel extends JPanel {
 
     private final CardLayout guideCards = new CardLayout();
     private final JPanel guideDeck = panel(guideCards);
-    private final JButton dinoTab;
-    private final JButton catchTab;
+    private final TabStrip<GameType> gameTabs;
     private GameType activeGame = GameType.DINOSAUR_RUN;
 
     public GameGuidePanel(Runnable onBackToLobby, Consumer<GameType> onStartGame, Runnable onCloseWindow) {
@@ -41,44 +42,28 @@ public final class GameGuidePanel extends JPanel {
         pad(this, 26);
 
         JPanel top = panel(new BorderLayout(0, 12));
-        JPanel titleRow = panel(new BorderLayout());
-        JPanel copy = column();
-        append(copy, title("게임 방법", 22), 4);
-        append(copy, label("각 미니 게임의 조작 방법과 점수 규칙을 확인해 보세요.", 12, SUBTLE), 0);
-        titleRow.add(copy, BorderLayout.CENTER);
-        JPanel topActions = panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        topActions.add(GameView.exitButton(onCloseWindow));
-        titleRow.add(topActions, BorderLayout.EAST);
-        GameFrame.installDragHandle(titleRow);
-        top.add(titleRow, BorderLayout.NORTH);
+        top.add(GameView.header("게임 방법",
+                "각 미니 게임의 조작 방법과 점수 규칙을 확인해 보세요.", onCloseWindow), BorderLayout.NORTH);
 
-        JPanel tabs = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        dinoTab = categoryTab("공룡 달리기", () -> showGame(GameType.DINOSAUR_RUN));
-        catchTab = categoryTab("좋아하는 아이템 잡기", () -> showGame(GameType.CATCH_FAVORITE));
-        tabs.add(dinoTab);
-        tabs.add(catchTab);
-        top.add(tabs, BorderLayout.SOUTH);
+        gameTabs = TabStrip.categoryTabs(FlowLayout.LEFT, 8, 0, this::showGame)
+                .add(GameType.DINOSAUR_RUN, "공룡 달리기")
+                .add(GameType.CATCH_FAVORITE, "좋아하는 아이템 잡기");
+        top.add(gameTabs.panel(), BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
         guideDeck.add(scroll(createDinoGuide()), DINO_CARD);
         guideDeck.add(scroll(createCatchGuide()), CATCH_CARD);
         add(guideDeck, BorderLayout.CENTER);
 
-        JPanel footer = panel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.add(button("뒤로 가기", false, onBackToLobby));
-        JButton startButton = button("이 게임 시작하기", true, () -> onStartGame.accept(activeGame));
-        startButton.putClientProperty("gradient", true);
-        startButton.setPreferredSize(new Dimension(148, 40));
-        footer.add(startButton);
-        add(footer, BorderLayout.SOUTH);
+        JButton startButton = UiButtons.gradient("이 게임 시작하기", 148, 40, () -> onStartGame.accept(activeGame));
+        add(GameView.footer(null, button("뒤로 가기", false, onBackToLobby), startButton), BorderLayout.SOUTH);
 
         showGame(GameType.DINOSAUR_RUN);
     }
 
     public void showGame(GameType gameType) {
         activeGame = gameType == null ? GameType.DINOSAUR_RUN : gameType;
-        selectCategoryTab(dinoTab, activeGame == GameType.DINOSAUR_RUN);
-        selectCategoryTab(catchTab, activeGame == GameType.CATCH_FAVORITE);
+        gameTabs.select(activeGame);
         guideCards.show(guideDeck, activeGame == GameType.DINOSAUR_RUN ? DINO_CARD : CATCH_CARD);
     }
 
@@ -158,25 +143,12 @@ public final class GameGuidePanel extends JPanel {
             tile.setLayout(new BorderLayout(10, 0));
             pad(tile, 10);
 
-            JPanel charBadge = new JPanel() {
-                {
-                    setOpaque(false);
-                    setPreferredSize(new Dimension(38, 48));
-                }
-
-                @Override
-                protected void paintComponent(Graphics source) {
-                    super.paintComponent(source);
-                    Graphics2D g = graphics(source);
-                    CharacterArt.paint(g, 2, 2, 0.45, choice.ordinal());
-                    g.dispose();
-                }
-            };
+            JPanel charBadge = CharacterArt.avatarPanel(38, 48, 2, 2, 0.45, choice.ordinal());
             tile.add(charBadge, BorderLayout.WEST);
 
             JPanel info = column();
             append(info, title(item.characterName(), 12), 2);
-            JLabel itemLabel = label("좋아함: " + item.itemName(), 11, COPY);
+            JLabel itemLabel = label(item.itemName(), 11, COPY);
             itemLabel.setIcon(item.icon(20));
             itemLabel.setIconTextGap(5);
             append(info, itemLabel, 0);
